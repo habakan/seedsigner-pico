@@ -18,6 +18,13 @@
   button.on { background: #f7931a; color: #111; }
   .status { min-height: 1.5em; font-size: 14px; opacity: .8; }
   @media (max-width: 520px) { .device { flex-direction: column; } }
+  /* ?embed, beside the docs: the screen above the joystick and keys, to fit a narrow column */
+  .embed body { background: transparent; }
+  .embed main { padding: 0; gap: 4px; }
+  .embed main > p:last-child { display: none; }
+  .embed .device { display: grid; grid-template: "screen screen" "pad keys" / auto auto; place-items: center; gap: 16px 28px; padding: 18px; }
+  .embed canvas { grid-area: screen; }
+  .embed .keys { grid-auto-flow: column; }
 </style>
 </head>
 <body>
@@ -36,6 +43,7 @@
   <p class="status" id="status">Loading…</p>
   <p>Arrow keys and Enter, or 1 2 3. A demo: never type in a seed you use.</p>
 </main>
+<script>if (new URLSearchParams(location.search).has("embed")) document.documentElement.classList.add("embed");</script>
 <script type="module">
 import { loadMicroPython } from "./micropython.mjs";
 
@@ -50,13 +58,21 @@ function release(gp) {
   if (down.get(gp) === Infinity) down.set(gp, performance.now());
   buttons.get(gp)?.classList.remove("on");
 }
+// web_main.py polls pressed() and takeHome() and reports each screen through view(); the docs page drives
+// the device through tap(), home() and the "seedsigner:view" event
+let homing = false;
 globalThis.seedsigner = {
+  screen: "",
   pressed(gp) {
     const t = down.get(gp);
     if (t === undefined) return false;
     if (t !== Infinity && performance.now() - t > HOLD_MS) { down.delete(gp); return false; }
     return true;
   },
+  takeHome() { const h = homing; homing = false; return h; },
+  view(name) { this.screen = name; dispatchEvent(new CustomEvent("seedsigner:view", { detail: name })); },
+  home() { homing = true; },
+  tap(gp) { press(gp); down.set(gp, performance.now()); setTimeout(() => buttons.get(gp)?.classList.remove("on"), 150); },
 };
 addEventListener("keydown", (e) => { if (e.key in KEYS) { e.preventDefault(); if (!e.repeat) press(KEYS[e.key]); } });
 addEventListener("keyup", (e) => { if (e.key in KEYS) release(KEYS[e.key]); });

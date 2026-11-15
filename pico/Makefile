@@ -137,13 +137,20 @@ sim: py patch $(OUT)/unix/libsigner.a
 .PHONY: sim
 
 # SeedSigner in a browser tab: the webassembly port with the same frozen Python and C, the screen on a canvas
-# and threads as fibers (web/). The page is web/index.html beside the build's micropython.mjs
+# and threads as fibers (web/). The page is web/index.html beside the build's micropython.mjs, in the docs' device/
+DEVICE := $(OUT)/web/public/device
 web: py patch $(OUT)/web/libsigner.a $(OUT)/web/wamr/libiwasm.a
 	$(MAKE) -C $(MPY_DIR)/ports/webassembly -j8 VARIANT_DIR=$(abspath web/variant) BUILD=$(abspath $(OUT)/web/mpy) \
 	  USER_C_MODULES="$(abspath modules) $(abspath web/cmod)" BITWASM_SIGNER=$(abspath $(BS)) \
 	  BITWASM_SIGNER_LIB=$(abspath $(OUT)/web/libsigner.a) WAMR_ROOT=$(abspath $(WAMR_ROOT)) WAMR_LIB_DIR=$(abspath $(OUT)/web/wamr)
-	mkdir -p $(OUT)/web/site && cp web/index.html $(OUT)/web/mpy/micropython.mjs $(OUT)/web/mpy/micropython.wasm $(OUT)/web/site/
+	mkdir -p $(DEVICE) && cp web/index.html $(OUT)/web/mpy/micropython.mjs $(OUT)/web/mpy/micropython.wasm $(DEVICE)/
+	../.venv/bin/python web/demo_inject.py $(DEVICE)/demo_inject.txt
 .PHONY: web
+
+# The guide with the device beside it (site/, VitePress), into $(OUT)/docs; npm run dev in site/ serves it live
+docs: web
+	cd site && npm ci && npx vitepress build
+.PHONY: docs
 
 # Run a script on the device with the modules mounted from the host: make device-smoke PORT=/dev/cu.usbmodem...
 device-%:
