@@ -1,0 +1,52 @@
+diff --git a/ports/webassembly/main.c b/ports/webassembly/main.c
+index 670d404..d9d6938 100644
+--- a/ports/webassembly/main.c
++++ b/ports/webassembly/main.c
+@@ -52,7 +52,9 @@ static size_t external_call_depth = 0;
+ #endif
+ 
+ // Emscripten defaults to a 64k C-stack, so our limit should be less than that.
++#ifndef CSTACK_SIZE
+ #define CSTACK_SIZE (32 * 1024)
++#endif
+ 
+ #if MICROPY_GC_SPLIT_HEAP_AUTO
+ static void gc_collect_top_level(mp_obj_t root_obj);
+@@ -217,6 +219,9 @@ void gc_collect(void) {
+     gc_collect_start();
+     emscripten_scan_stack(gc_scan_func);
+     emscripten_scan_registers(gc_scan_func);
++    #if MICROPY_PY_THREAD
++    mp_thread_gc_others();
++    #endif
+     gc_collect_end();
+ }
+ 
+diff --git a/ports/webassembly/mpconfigport.h b/ports/webassembly/mpconfigport.h
+index b4aad22..2ec0268 100644
+--- a/ports/webassembly/mpconfigport.h
++++ b/ports/webassembly/mpconfigport.h
+@@ -43,7 +43,9 @@
+ #define MICROPY_COMP_ALLOW_TOP_LEVEL_AWAIT (1)
+ #define MICROPY_READER_VFS          (MICROPY_VFS)
+ #define MICROPY_ENABLE_GC           (1)
++#ifndef MICROPY_ENABLE_PYSTACK
+ #define MICROPY_ENABLE_PYSTACK      (1)
++#endif
+ #define MICROPY_KBD_EXCEPTION       (1)
+ #define MICROPY_REPL_EVENT_DRIVEN   (1)
+ #define MICROPY_LONGINT_IMPL        (MICROPY_LONGINT_IMPL_MPZ)
+diff --git a/ports/webassembly/mphalport.c b/ports/webassembly/mphalport.c
+index 3935068..d87a2ae 100644
+--- a/ports/webassembly/mphalport.c
++++ b/ports/webassembly/mphalport.c
+@@ -39,7 +39,8 @@ mp_uint_t mp_hal_stdout_tx_strn(const char *str, size_t len) {
+     return write(1, str, len);
+ }
+ 
+-void mp_hal_delay_ms(mp_uint_t ms) {
++// Weak, so a variant can wait by handing control back to the browser
++MP_WEAK void mp_hal_delay_ms(mp_uint_t ms) {
+     uint32_t start = mp_hal_ticks_ms();
+     while (mp_hal_ticks_ms() - start < ms) {
+     }

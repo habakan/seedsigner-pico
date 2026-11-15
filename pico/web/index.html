@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SeedSigner on the Pico, in the browser</title>
+<style>
+  :root { --bg: #f4f4f2; --fg: #1d1d1b; --board: #1f6b3a; --key: #2b2b2b; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #161615; --fg: #ececea; } }
+  :root[data-theme="dark"] { --bg: #161615; --fg: #ececea; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, sans-serif; }
+  main { display: grid; place-items: center; gap: 12px; padding: 24px 16px; }
+  .device { display: flex; align-items: center; gap: 22px; padding: 22px; border-radius: 18px; background: var(--board); }
+  canvas { width: 240px; height: 240px; image-rendering: pixelated; background: #000; border: 6px solid #111; border-radius: 6px; }
+  .pad { display: grid; grid-template: repeat(3, 40px) / repeat(3, 40px); gap: 4px; }
+  .keys { display: grid; gap: 10px; }
+  button { border: 0; border-radius: 50%; width: 40px; height: 40px; background: var(--key); color: #ddd; font: 600 13px system-ui; cursor: pointer; touch-action: none; }
+  button.on { background: #f7931a; color: #111; }
+  .status { min-height: 1.5em; font-size: 14px; opacity: .8; }
+  @media (max-width: 520px) { .device { flex-direction: column; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="device">
+    <div class="pad" aria-label="Joystick">
+      <span></span><button data-gp="20" aria-label="Up">▲</button><span></span>
+      <button data-gp="17" aria-label="Left">◀</button><button data-gp="26" aria-label="Press">●</button><button data-gp="13" aria-label="Right">▶</button>
+      <span></span><button data-gp="22" aria-label="Down">▼</button><span></span>
+    </div>
+    <canvas id="screen" width="240" height="240"></canvas>
+    <div class="keys" aria-label="Keys">
+      <button data-gp="27">1</button><button data-gp="28">2</button><button data-gp="1">3</button>
+    </div>
+  </div>
+  <p class="status" id="status">Loading…</p>
+  <p>Arrow keys and Enter, or 1 2 3. A demo: never type in a seed you use.</p>
+</main>
+<script type="module">
+import { loadMicroPython } from "./micropython.mjs";
+
+// SeedSigner polls its buttons, so a short tap stays pressed long enough for a poll to see it, and no longer
+// than its 225 ms before a held key repeats
+const HOLD_MS = 80;
+const down = new Map();  // GP -> time it was pressed, or Infinity while held
+const KEYS = { ArrowUp: 20, ArrowDown: 22, ArrowLeft: 17, ArrowRight: 13, Enter: 26, " ": 26, "1": 27, "2": 28, "3": 1 };
+const buttons = new Map([...document.querySelectorAll("button[data-gp]")].map((b) => [+b.dataset.gp, b]));
+function press(gp) { down.set(gp, Infinity); buttons.get(gp)?.classList.add("on"); }
+function release(gp) {
+  if (down.get(gp) === Infinity) down.set(gp, performance.now());
+  buttons.get(gp)?.classList.remove("on");
+}
+globalThis.seedsigner = {
+  pressed(gp) {
+    const t = down.get(gp);
+    if (t === undefined) return false;
+    if (t !== Infinity && performance.now() - t > HOLD_MS) { down.delete(gp); return false; }
+    return true;
+  },
+};
+addEventListener("keydown", (e) => { if (e.key in KEYS) { e.preventDefault(); if (!e.repeat) press(KEYS[e.key]); } });
+addEventListener("keyup", (e) => { if (e.key in KEYS) release(KEYS[e.key]); });
+for (const [gp, b] of buttons) {
+  b.addEventListener("pointerdown", (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); press(gp); });
+  b.addEventListener("pointerup", () => release(gp));
+  b.addEventListener("pointercancel", () => release(gp));
+}
+
+// micropython-pil sends a window, then its rows as big-endian RGB565 (display_web.c)
+const ctx = document.getElementById("screen").getContext("2d");
+const image = ctx.createImageData(240, 240);
+let win = [0, 0, 240, 240], row = 0, queued = false;
+const screen = {
+  window(x0, y0, x1, y1) { win = [x0, y0, x1, y1]; row = y0; },
+  write(px) {
+    let o = (row * 240 + win[0]) * 4;
+    for (let i = 0; i + 1 < px.length; i += 2, o += 4) {
+      const v = (px[i] << 8) | px[i + 1];
+      image.data[o] = (v >> 8) & 0xf8; image.data[o + 1] = (v >> 3) & 0xfc; image.data[o + 2] = (v << 3) & 0xf8; image.data[o + 3] = 255;
+    }
+    row++;
+    if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; ctx.putImageData(image, 0, 0); }); }
+  },
+};
+
+const status = document.getElementById("status");
+const mp = await loadMicroPython({ heapsize: 1024 * 1024, stdout: (l) => console.log(l), stderr: (l) => console.error(l) });
+const M = mp._module;
+M.screen = screen;
+// The demo's PSBT, as UR frames and then the test seed's SeedQR, read in place of the camera
+const inject = await fetch("demo_inject.txt");
+if (inject.ok) mp.FS.writeFile("/qr_inject.txt", await inject.text());
+status.textContent = "";
+const code = "import sys\ntry:\n    import web_main\nexcept BaseException as e:\n    sys.print_exception(e)\n", len = M.lengthBytesUTF8(code), buf = M._malloc(len + 1), out = M._malloc(12);
+M.stringToUTF8(code, buf, len + 1);
+try {
+  await M.ccall("mp_js_do_exec", "number", ["pointer", "number", "pointer"], [buf, len, out], { async: true });
+  status.textContent = "SeedSigner stopped.";
+} catch (e) {
+  status.textContent = "SeedSigner stopped: " + e;
+  throw e;
+}
+</script>
+</body>
+</html>

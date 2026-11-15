@@ -29,6 +29,18 @@ $(OUT)/unix/libsigner.a: $(SIGNER_SRC)
 	cd $(OUT)/unix/obj && $(CC) $(SIGNER_FLAGS) -c $(abspath $(SIGNER_SRC))
 	rm -f $@ && ar rcs $@ $(OUT)/unix/obj/*.o
 
+# The same for the web page, with emscripten. The webassembly port's hashlib has its own sha256_*
+WEB_SHA256 = -Dsha256_init=bw_sha256_init -Dsha256_update=bw_sha256_update -Dsha256_final=bw_sha256_final
+$(OUT)/web/libsigner.a: $(SIGNER_SRC)
+	@test -n "$(BITWASM_SIGNER)" || { echo "set BITWASM_SIGNER to a bitwasm-signer checkout at the pinned commit"; exit 1; }
+	mkdir -p $(OUT)/web/obj
+	cd $(OUT)/web/obj && emcc $(SIGNER_FLAGS) $(WEB_SHA256) -c $(abspath $(SIGNER_SRC))
+	rm -f $@ && emar rcs $@ $(OUT)/web/obj/*.o
+
+$(OUT)/web/wamr/libiwasm.a:
+	WAMR_ROOT=$(abspath $(WAMR_ROOT)) emcmake cmake -S web/wamr -B $(OUT)/web/wamr -DCMAKE_BUILD_TYPE=Release > /dev/null
+	cmake --build $(OUT)/web/wamr --parallel > /dev/null
+
 unix: $(OUT)/unix/libsigner.a
 	$(MAKE) -C $(MPY_DIR)/ports/unix -j8 USER_C_MODULES=$(abspath modules) \
 	  BITWASM_SIGNER=$(abspath $(BS)) BITWASM_SIGNER_LIB=$(abspath $(OUT)/unix/libsigner.a) WAMR_ROOT=$(abspath $(WAMR_ROOT)) \
@@ -123,6 +135,15 @@ sim: py patch $(OUT)/unix/libsigner.a
 	  USER_C_MODULES="$(abspath modules) $(abspath $(PIL_DIR)/cmod)" BITWASM_SIGNER=$(abspath $(BS)) \
 	  BITWASM_SIGNER_LIB=$(abspath $(OUT)/unix/libsigner.a) WAMR_ROOT=$(abspath $(WAMR_ROOT)) WAMR_LIB_DIR=$(abspath ../build/wamr)
 .PHONY: sim
+
+# SeedSigner in a browser tab: the webassembly port with the same frozen Python and C, the screen on a canvas
+# and threads as fibers (web/). The page is web/index.html beside the build's micropython.mjs
+web: py patch $(OUT)/web/libsigner.a $(OUT)/web/wamr/libiwasm.a
+	$(MAKE) -C $(MPY_DIR)/ports/webassembly -j8 VARIANT_DIR=$(abspath web/variant) BUILD=$(abspath $(OUT)/web/mpy) \
+	  USER_C_MODULES="$(abspath modules) $(abspath web/cmod)" BITWASM_SIGNER=$(abspath $(BS)) \
+	  BITWASM_SIGNER_LIB=$(abspath $(OUT)/web/libsigner.a) WAMR_ROOT=$(abspath $(WAMR_ROOT)) WAMR_LIB_DIR=$(abspath $(OUT)/web/wamr)
+	mkdir -p $(OUT)/web/site && cp web/index.html $(OUT)/web/mpy/micropython.mjs $(OUT)/web/mpy/micropython.wasm $(OUT)/web/site/
+.PHONY: web
 
 # Run a script on the device with the modules mounted from the host: make device-smoke PORT=/dev/cu.usbmodem...
 device-%:

@@ -1,0 +1,1 @@
+["wasm_*","bh_*","secp256k1_*","signer_*","sha256_*","bw_sha256_*","sha512_*","ripemd160*","hmac_*","pbkdf2*","bip32_*","bip39_*","tx_*","cbor_*"]
