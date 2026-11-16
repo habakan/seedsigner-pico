@@ -69,6 +69,22 @@ def _reported(self):
 
 controller = Controller.get_instance()
 BaseThread.start, Destination.run = _tracked, _reported
+# The page draws a frame at once, where the device takes 88 ms for a full screen (docs/pico.md, qr_show.py);
+# held to that, the screensaver, which moves its logo every frame, keeps the device's speed
+import time
+from seedsigner.gui.renderer import Renderer
+_disp = Renderer.get_instance().disp
+_show, _due = _disp.show_image, time.ticks_ms()
+
+
+def _paced(*args, **kwargs):
+    global _due
+    time.sleep_ms(max(0, time.ticks_diff(_due, time.ticks_ms())))
+    _due = time.ticks_add(time.ticks_ms(), 88)
+    return _show(*args, **kwargs)
+
+
+_disp.show_image = _paced
 while True:
     # The page's demo: qr_inject.txt, if the page wrote one, stands in for the camera (camera.py), as in the tests
     try:
