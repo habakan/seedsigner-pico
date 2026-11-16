@@ -10,13 +10,15 @@ const figure = useTemplateRef<HTMLElement>("figure");
 const frame = useTemplateRef<HTMLIFrameElement>("frame");
 const scale = ref(1);
 const fit = () => {
-  const nav = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--vp-nav-height")) || 64;
-  // It stays at the top while the text scrolls under it, so it takes at most half the window
-  scale.value = Math.min(1, (figure.value?.clientWidth ?? width) / width, (innerHeight - nav) * 0.45 / height);
+  const room = aside()?.clientWidth ?? figure.value?.clientWidth ?? width;
+  // Above the text it stays while the text scrolls under it, so there it takes at most half the window
+  scale.value = Math.min(1, (room - (aside() ? 32 : 0)) / width, (innerHeight - nav()) * (aside() ? 0.8 : 0.45) / height);
 };
 
-// Where the device's bottom edge is once pinned under the nav, whether or not it is pinned yet
-const pinned = () => (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--vp-nav-height")) || 64) + (figure.value?.offsetHeight ?? 0);
+// Where a heading counts as read: under the nav beside the right column, or under the device pinned above the text
+const nav = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--vp-nav-height")) || 64;
+const aside = () => figure.value?.closest<HTMLElement>(".aside");
+const pinned = () => nav() + (aside() ? 0 : figure.value?.offsetHeight ?? 0);
 
 type Device = { screen: string; home(): void; tap(gp: number): void };
 const device = () => (frame.value?.contentWindow as (Window & { seedsigner?: Device }) | null)?.seedsigner;
@@ -67,7 +69,7 @@ let section = "-";
 const current = () => {
   const scenes = frontmatter.value.demo ?? {};
   const end = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
-  const top = pinned() + 40;
+  const top = pinned() + (aside() ? 140 : 40);
   let id = "";
   for (const heading of document.querySelectorAll<HTMLElement>(".vp-doc :is(h2, h3)[id]"))
     if (scenes[heading.id] && heading.getBoundingClientRect().top < (end ? innerHeight : top)) id = heading.id;
@@ -136,11 +138,18 @@ onBeforeUnmount(() => { run++; removeEventListener("resize", fit); removeEventLi
 </template>
 
 <style scoped>
-/* Pinned under the nav, with the text scrolling beneath it */
+/* Above the text, pinned under the nav with the text scrolling beneath it */
 .demo { position: sticky; top: var(--vp-nav-height); z-index: 10; margin: 0 auto 24px; padding: 8px 0 10px; background: var(--vp-c-bg); }
+/* Beside it, a right column as wide as the text leaves, kept in view */
+:global(.aside .demo) { position: static; margin: 0; padding: 0; }
+:global(.VPDoc:not(.has-sidebar):has(.demo) .content) { flex: 0 0 580px; min-width: 0; }
+:global(.VPDoc:has(.demo) .aside) { min-width: 0; max-width: 972px; }
+:global(.VPDoc:has(.demo) .aside-container) { position: sticky; width: auto; height: auto; }
+:global(.VPDoc:has(.demo) .aside-curtain) { display: none; }
+:global(.VPDoc:not(.has-sidebar):has(.demo) .container) { max-width: 1600px; }
 .demo :is(.screen, figcaption) { position: relative; margin: 0 auto; }
 .demo iframe { position: absolute; top: 0; left: 0; width: 940px; height: 434px; border: 0; transform-origin: 0 0; }
-.demo figcaption { display: flex; align-items: center; gap: 16px; font-size: 14px; }
+.demo figcaption { display: flex; align-items: center; gap: 16px; font-size: 14px; white-space: nowrap; }
 .demo figcaption > :is(button, a) { color: var(--vp-c-brand-1); }
 .demo figcaption > a { margin-left: auto; }
 .demo .modes { display: flex; padding: 3px; border-radius: 999px; background: var(--vp-c-default-soft); }
