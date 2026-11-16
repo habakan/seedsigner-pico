@@ -1,5 +1,6 @@
 ---
-# Scrolling to a section moves the device beside it to that screen, played from Home (theme/Demo.vue)
+aside: false
+# Scrolling to a section moves the device above it to that screen, played from Home (theme/Demo.vue)
 demo:
   intro: []
   scan: ["press", "@PSBTSelectSeedView"]
@@ -19,17 +20,18 @@ demo:
 
 SeedSigner signs bitcoin transactions offline: a wallet shows the transaction as a QR code, SeedSigner reads it
 with its camera, shows what it spends, and answers with a QR code of the signed transaction.
-This port runs SeedSigner's own Python on a Raspberry Pi Pico 2, and the device beside this text runs the same
-build in your browser.
+This port runs SeedSigner's own Python on a Raspberry Pi Pico 2, and the device above this text runs the same
+build in your browser, drawn as the case of its [carrier board](https://github.com/habakan/pico-lcd-cam-carrier).
 
-## The device beside this page {#intro}
+## The device above this text {#intro}
 
 It is not a mock-up. The firmware's frozen Python, micropython-pil's drawing code and bitwasm-signer's C signer
 are built into MicroPython's WebAssembly port instead of its RP2350 one, and the PSBT parser runs in WAMR as on the
 Pico. The screens are SeedSigner's, in the order SeedSigner shows them.
 
 As you scroll, the device moves to the screen each section describes. With **Follow device**, use it yourself
-and the text follows. Click its joystick and keys, or use the arrow keys, Enter, and 1 2 3.
+and the text follows. Click the joystick's sides and middle and the three keys, or use the arrow keys, Enter,
+and 1 2 3.
 
 ::: warning A demo
 A browser tab is not an offline signer. The seed here is BIP39's test seed, which everyone knows.

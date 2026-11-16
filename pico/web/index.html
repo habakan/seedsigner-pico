@@ -5,43 +5,72 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SeedSigner on the Pico, in the browser</title>
 <style>
-  :root { --bg: #f4f4f2; --fg: #1d1d1b; --board: #1f6b3a; --key: #2b2b2b; }
+  :root { --bg: #f4f4f2; --fg: #1d1d1b; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #161615; --fg: #ececea; } }
   :root[data-theme="dark"] { --bg: #161615; --fg: #ececea; }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, sans-serif; }
-  main { display: grid; place-items: center; gap: 12px; padding: 24px 16px; }
-  .device { display: flex; align-items: center; gap: 22px; padding: 22px; border-radius: 18px; background: var(--board); }
-  canvas { width: 240px; height: 240px; image-rendering: pixelated; background: #000; border: 6px solid #111; border-radius: 6px; }
-  .pad { display: grid; grid-template: repeat(3, 40px) / repeat(3, 40px); gap: 4px; }
-  .keys { display: grid; gap: 10px; }
-  button { border: 0; border-radius: 50%; width: 40px; height: 40px; background: var(--key); color: #ddd; font: 600 13px system-ui; cursor: pointer; touch-action: none; }
-  button.on { background: #f7931a; color: #111; }
-  .status { min-height: 1.5em; font-size: 14px; opacity: .8; }
-  @media (max-width: 520px) { .device { flex-direction: column; } }
-  /* ?embed, beside the docs: the screen above the joystick and keys, to fit a narrow column */
+  main { display: grid; place-items: center; gap: 16px; padding: 24px 16px; }
+  /* pico-lcd-cam-carrier's Rev E case, front cover, at 10 px to the mm so the LCD's 24 mm are the 240 px drawn.
+     Positions are its build_case.py's, from the cover's top-left corner */
+  .case { --mm: 10px; position: relative; flex: none; width: calc(91.4 * var(--mm)); height: calc(39.4 * var(--mm));
+    border-radius: calc(4 * var(--mm)); background: linear-gradient(#ecede5, #dfe1d6); box-shadow: 0 calc(1.4 * var(--mm)) 0 #455c68,
+    0 calc(1.4 * var(--mm)) calc(2 * var(--mm)) rgb(0 0 0 / .25), inset 0 1px 0 #fff; }
+  .case > * { position: absolute; translate: -50% -50%; }
+  .window { left: calc(44.45 * var(--mm)); top: calc(18.55 * var(--mm)); width: calc(27 * var(--mm)); height: calc(27.5 * var(--mm));
+    box-sizing: border-box; display: grid; place-items: center; border: calc(1.5 * var(--mm)) solid; border-color: #b4b7ab #d2d4c9 #f1f2ea #c6c8bd; }
+  .glass { position: relative; display: grid; place-items: center; width: calc(24 * var(--mm)); height: calc(24.5 * var(--mm)); background: #131d27; }
+  canvas { width: calc(24 * var(--mm)); height: calc(24 * var(--mm)); image-rendering: pixelated; background: #000; }
+  .status { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: #9aa7b0; font-size: 14px; pointer-events: none; }
+  .status:empty { display: none; }
+  /* The joystick: Orange Pill's 10 mm cap in a 13 mm hole, tilting toward the side pressed */
+  .stick { left: calc(20.36 * var(--mm)); top: calc(18.65 * var(--mm)); width: calc(13 * var(--mm)); height: calc(13 * var(--mm));
+    border-radius: 50%; background: radial-gradient(#5d6660 55%, #b9bcb0 72%, #d6d8ce); }
+  .cap { position: absolute; inset: calc(1.5 * var(--mm)); border-radius: 50%; background: radial-gradient(circle at 40% 35%, #f3c77c, #e5ac56 55%, #b98235);
+    box-shadow: 0 calc(.5 * var(--mm)) calc(.8 * var(--mm)) rgb(0 0 0 / .35); transition: translate 60ms, filter 60ms; pointer-events: none; }
+  .stick:has([data-gp="20"].on) .cap { translate: 0 calc(-.7 * var(--mm)); }
+  .stick:has([data-gp="22"].on) .cap { translate: 0 calc(.7 * var(--mm)); }
+  .stick:has([data-gp="17"].on) .cap { translate: calc(-.7 * var(--mm)) 0; }
+  .stick:has([data-gp="13"].on) .cap { translate: calc(.7 * var(--mm)) 0; }
+  .stick:has([data-gp="26"].on) .cap { filter: brightness(.85); scale: .95; }
+  /* Four sides and the middle of the cap, each a button */
+  .stick button { position: absolute; inset: 0; border: 0; padding: 0; background: none; cursor: pointer; touch-action: none; }
+  .stick [data-gp="20"] { clip-path: polygon(0 0, 100% 0, 50% 50%); }
+  .stick [data-gp="22"] { clip-path: polygon(0 100%, 100% 100%, 50% 50%); }
+  .stick [data-gp="17"] { clip-path: polygon(0 0, 0 100%, 50% 50%); }
+  .stick [data-gp="13"] { clip-path: polygon(100% 0, 100% 100%, 50% 50%); }
+  .stick [data-gp="26"] { inset: 32%; border-radius: 50%; }
+  /* KEY1-3: Orange Pill's 8 x 4.7 mm caps, the first red */
+  .key { left: calc(70.2 * var(--mm)); width: calc(8.5 * var(--mm)); height: calc(5.2 * var(--mm)); border: 0; padding: calc(.25 * var(--mm));
+    background: #5d6660; cursor: pointer; touch-action: none; }
+  .key::after { content: ""; display: block; height: 100%; border-radius: 1px; background: linear-gradient(#e2eeef, #b4cbcd);
+    box-shadow: 0 calc(.4 * var(--mm)) 0 #7d9294; transition: translate 60ms; }
+  .key:first-of-type::after { background: linear-gradient(#df8d79, #b95c48); box-shadow: 0 calc(.4 * var(--mm)) 0 #8a3f30; }
+  .key.on::after { translate: 0 calc(.3 * var(--mm)); box-shadow: none; }
+  .k1 { top: calc(12.4 * var(--mm)); } .k2 { top: calc(18.3 * var(--mm)); } .k3 { top: calc(24.2 * var(--mm)); }
+  :focus-visible { outline: 2px solid #f7931a; outline-offset: 2px; }
+  @media (max-width: 960px) { .case { --mm: 7px; } }
+  @media (max-width: 680px) { .case { --mm: 3.6px; } }
+  /* ?embed, in the docs: the case alone, which the docs scale */
   .embed body { background: transparent; }
-  .embed main { padding: 0; gap: 4px; }
-  .embed main > p:last-child { display: none; }
-  .embed .device { display: grid; grid-template: "screen screen" "pad keys" / auto auto; place-items: center; gap: 16px 28px; padding: 18px; }
-  .embed canvas { grid-area: screen; }
-  .embed .keys { grid-auto-flow: column; }
+  .embed main { padding: 6px 13px 20px; }
+  .embed main > p { display: none; }
+  .embed .case { --mm: 10px; }
 </style>
 </head>
 <body>
 <main>
-  <div class="device">
-    <div class="pad" aria-label="Joystick">
-      <span></span><button data-gp="20" aria-label="Up">▲</button><span></span>
-      <button data-gp="17" aria-label="Left">◀</button><button data-gp="26" aria-label="Press">●</button><button data-gp="13" aria-label="Right">▶</button>
-      <span></span><button data-gp="22" aria-label="Down">▼</button><span></span>
+  <div class="case">
+    <div class="window"><div class="glass"><canvas id="screen" width="240" height="240"></canvas><p class="status" id="status">Loading…</p></div></div>
+    <div class="stick" role="group" aria-label="Joystick"><span class="cap"></span>
+      <button data-gp="20" aria-label="Up"></button><button data-gp="22" aria-label="Down"></button>
+      <button data-gp="17" aria-label="Left"></button><button data-gp="13" aria-label="Right"></button>
+      <button data-gp="26" aria-label="Press"></button>
     </div>
-    <canvas id="screen" width="240" height="240"></canvas>
-    <div class="keys" aria-label="Keys">
-      <button data-gp="27">1</button><button data-gp="28">2</button><button data-gp="1">3</button>
-    </div>
+    <button class="key k1" data-gp="27" aria-label="Key 1"></button>
+    <button class="key k2" data-gp="28" aria-label="Key 2"></button>
+    <button class="key k3" data-gp="1" aria-label="Key 3"></button>
   </div>
-  <p class="status" id="status">Loading…</p>
-  <p>Arrow keys and Enter, or 1 2 3. A demo: never type in a seed you use.</p>
+  <p>Click the joystick's sides and middle and the keys, or use the arrow keys, Enter and 1 2 3. A demo: never type in a seed you use.</p>
 </main>
 <script>if (new URLSearchParams(location.search).has("embed")) document.documentElement.classList.add("embed");</script>
 <script type="module">

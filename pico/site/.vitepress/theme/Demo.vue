@@ -2,19 +2,21 @@
 import { onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
 import { useData, withBase } from "vitepress";
 
-// The device page (pico/web/index.html) in its narrow layout, scaled as a whole to fit the column
+// The device page (pico/web/index.html), the case at 10 px to the mm, scaled as a whole to fit the column
 const { isDark, frontmatter } = useData();
 const src = withBase("/device/index.html?embed");
-const [width, height] = [340, 456];
+const [width, height] = [940, 434];
 const figure = useTemplateRef<HTMLElement>("figure");
 const frame = useTemplateRef<HTMLIFrameElement>("frame");
 const scale = ref(1);
 const fit = () => {
   const nav = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--vp-nav-height")) || 64;
-  const aside = figure.value?.closest<HTMLElement>(".aside");
-  const room = aside ? aside.clientWidth - parseFloat(getComputedStyle(aside).paddingLeft) : figure.value?.parentElement?.clientWidth ?? width;
-  scale.value = Math.min(1, (innerHeight - nav - 160) / height, room / width);
+  // It stays at the top while the text scrolls under it, so it takes at most half the window
+  scale.value = Math.min(1, (figure.value?.clientWidth ?? width) / width, (innerHeight - nav) * 0.45 / height);
 };
+
+// Where the device's bottom edge is once pinned under the nav, whether or not it is pinned yet
+const pinned = () => (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--vp-nav-height")) || 64) + (figure.value?.offsetHeight ?? 0);
 
 type Device = { screen: string; home(): void; tap(gp: number): void };
 const device = () => (frame.value?.contentWindow as (Window & { seedsigner?: Device }) | null)?.seedsigner;
@@ -25,6 +27,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // A screen is reported as its view starts, before it reads the keys, hence the pause after each wait
 let run = 0;
 let played: string[] | null = null;  // the steps since Home; null once the reader has used the device
+let ready = 0;  // when the device can take the next step, kept across scenes
 const until = async (ok: () => boolean, ms = 30000) => {
   const mine = run;
   for (const end = performance.now() + ms; performance.now() < end; await sleep(50)) {
@@ -43,31 +46,31 @@ const play = async (steps: string[]) => {
     d.screen = "";
     d.home();
     if (!(await until(() => d.screen === "MainMenuView"))) return;
-    await sleep(400);
+    ready = performance.now() + 400;
   }
   for (const step of steps.slice(played.length)) {
+    await sleep(ready - performance.now());
     if (mine !== run) return;
-    // Recorded before the pause, so a scene started meanwhile knows where the device is
     if (step.startsWith("@")) {
       if (!(await until(() => d.screen === step.slice(1)))) return;
-      played.push(step);
-      await sleep(600);
+      ready = performance.now() + 600;
     } else {
       d.tap(KEYS[step]);
-      played.push(step);
-      await sleep(500);
+      ready = performance.now() + 500;
     }
+    played.push(step);
   }
 };
 
-// A section counts once its heading nears the top; at the page end the last visible one wins
+// A section counts once its heading nears the device; at the page end the last visible one wins
 let section = "-";
 const current = () => {
   const scenes = frontmatter.value.demo ?? {};
   const end = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
+  const top = pinned() + 40;
   let id = "";
   for (const heading of document.querySelectorAll<HTMLElement>(".vp-doc :is(h2, h3)[id]"))
-    if (scenes[heading.id] && heading.getBoundingClientRect().top < (end ? innerHeight : 140)) id = heading.id;
+    if (scenes[heading.id] && heading.getBoundingClientRect().top < (end ? innerHeight : top)) id = heading.id;
   return id;
 };
 // "docs": scrolling the text moves the device. "app": using the device moves the text
@@ -88,8 +91,7 @@ const onView = (event: Event) => {
   const id = Object.keys(scenes).find((k) => scenes[k].at(-1) === `@${(event as CustomEvent).detail}`);
   const heading = id && document.getElementById(id);
   if (!heading) return;
-  const nav = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--vp-nav-height")) || 64;
-  scrollTo({ top: heading.getBoundingClientRect().top + scrollY - nav - 24, behavior: "smooth" });
+  scrollTo({ top: heading.getBoundingClientRect().top + scrollY - pinned() - 16, behavior: "smooth" });
 };
 // Touching the device stops the scene; the next one starts again from Home
 const touched = () => { run++; played = null; };
@@ -118,19 +120,15 @@ onBeforeUnmount(() => { run++; removeEventListener("resize", fit); removeEventLi
 </script>
 
 <template>
-  <figure ref="figure" class="demo" :style="{ width: `${width * scale}px` }">
-    <div class="modes" role="group" aria-label="Demo mode">
-      <button type="button" :aria-pressed="mode === 'docs'" @click="mode = 'docs'">Follow docs</button>
-      <button type="button" :aria-pressed="mode === 'app'" @click="mode = 'app'">Follow device</button>
-    </div>
-    <div class="mode-note">
-      <p :class="{ off: mode !== 'docs' }">The device follows your scrolling</p>
-      <p :class="{ off: mode !== 'app' }">The text follows the device's screens</p>
-    </div>
-    <div class="screen" :style="{ height: `${height * scale}px` }">
+  <figure ref="figure" class="demo">
+    <div class="screen" :style="{ width: `${width * scale}px`, height: `${height * scale}px` }">
       <iframe ref="frame" :src="src" title="SeedSigner in the browser" @load="loaded" :style="{ transform: `scale(${scale})` }"></iframe>
     </div>
-    <figcaption>
+    <figcaption :style="{ width: `${width * scale}px` }">
+      <div class="modes" role="group" aria-label="Demo mode">
+        <button type="button" :aria-pressed="mode === 'docs'" title="The device follows your scrolling" @click="mode = 'docs'">Follow docs</button>
+        <button type="button" :aria-pressed="mode === 'app'" title="The text follows the device's screens" @click="mode = 'app'">Follow device</button>
+      </div>
       <button type="button" @click="reset">{{ mode === "app" ? "Back to Home" : "Reset this screen" }}</button>
       <a :href="withBase('/device/index.html')" target="_blank" rel="noopener">Open in a new tab</a>
     </figcaption>
@@ -138,20 +136,16 @@ onBeforeUnmount(() => { run++; removeEventListener("resize", fit); removeEventLi
 </template>
 
 <style scoped>
-.demo { margin: 0 auto 24px; }
+/* Pinned under the nav, with the text scrolling beneath it */
+.demo { position: sticky; top: var(--vp-nav-height); z-index: 10; margin: 0 auto 24px; padding: 8px 0 10px; background: var(--vp-c-bg); }
+.demo :is(.screen, figcaption) { position: relative; margin: 0 auto; }
+.demo iframe { position: absolute; top: 0; left: 0; width: 940px; height: 434px; border: 0; transform-origin: 0 0; }
+.demo figcaption { display: flex; align-items: center; gap: 16px; font-size: 14px; }
+.demo figcaption > :is(button, a) { color: var(--vp-c-brand-1); }
+.demo figcaption > a { margin-left: auto; }
 .demo .modes { display: flex; padding: 3px; border-radius: 999px; background: var(--vp-c-default-soft); }
-.demo .modes button { flex: 1; padding: 6px 0; border-radius: 999px; color: var(--vp-c-text-2); font-size: 14px; font-weight: 600; }
+.demo .modes button { padding: 4px 14px; border-radius: 999px; color: var(--vp-c-text-2); font-weight: 600; }
 .demo .modes button[aria-pressed="true"] { background: var(--vp-c-brand-1); color: var(--vp-c-white); }
-.demo .mode-note { display: grid; margin: 6px 0 12px; color: var(--vp-c-text-2); font-size: 13px; line-height: 20px; text-align: center; }
-.demo .mode-note p { grid-area: 1 / 1; margin: 0; }
-.demo .mode-note .off { visibility: hidden; }
-.demo .screen { position: relative; }
-.demo iframe { position: absolute; top: 0; left: 0; width: 340px; height: 456px; border: 0; transform-origin: 0 0; }
-.demo figcaption { display: flex; justify-content: space-between; margin-top: 8px; font-size: 14px; }
-.demo figcaption :is(button, a) { color: var(--vp-c-brand-1); }
-/* Room after the last section, so each heading can reach the top and play its scene */
+/* Room after the last section, so each heading can reach the device and play its scene */
 :global(.VPDoc:has(.demo) .vp-doc) { padding-bottom: 50vh; }
-:global(.aside .demo) { margin: 0; }
-:global(.VPDoc:has(.demo) .aside) { max-width: 372px; }
-:global(.VPDoc:has(.demo) :is(.aside-container, .aside-curtain)) { width: 340px; }
 </style>
