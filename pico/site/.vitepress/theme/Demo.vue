@@ -117,8 +117,10 @@ const reset = () => {
   else { section = "-"; sync(); }
 };
 
-onMounted(() => { fit(); addEventListener("resize", fit); addEventListener("scroll", sync, { passive: true }); });
-onBeforeUnmount(() => { run++; removeEventListener("resize", fit); removeEventListener("scroll", sync); });
+// The column's width settles after mount and changes with the window, so the scale follows it
+let resized: ResizeObserver | undefined;  // made on mount: the build renders this page in Node, which has none
+onMounted(() => { fit(); (resized = new ResizeObserver(fit)).observe(aside() ?? figure.value!); addEventListener("resize", fit); addEventListener("scroll", sync, { passive: true }); });
+onBeforeUnmount(() => { run++; resized?.disconnect(); removeEventListener("resize", fit); removeEventListener("scroll", sync); });
 </script>
 
 <template>

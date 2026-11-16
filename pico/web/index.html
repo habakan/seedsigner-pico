@@ -5,9 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SeedSigner on the Pico, in the browser</title>
 <style>
-  :root { --bg: #f4f4f2; --fg: #1d1d1b; }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #161615; --fg: #ececea; } }
-  :root[data-theme="dark"] { --bg: #161615; --fg: #ececea; }
+  /* color-scheme as the docs set it: a frame whose scheme differs from its page gets an opaque white backdrop */
+  :root { --bg: #f4f4f2; --fg: #1d1d1b; color-scheme: light; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #161615; --fg: #ececea; color-scheme: dark; } }
+  :root[data-theme="dark"] { --bg: #161615; --fg: #ececea; color-scheme: dark; }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, sans-serif; }
   main { display: grid; place-items: center; gap: 16px; padding: 24px 16px; }
   /* pico-lcd-cam-carrier's Rev E case, front cover, at 10 px to the mm so the LCD's 24 mm are the 240 px drawn.
