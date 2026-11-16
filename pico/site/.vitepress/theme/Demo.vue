@@ -142,8 +142,8 @@ onBeforeUnmount(() => { run++; removeEventListener("resize", fit); removeEventLi
 .demo { position: sticky; top: var(--vp-nav-height); z-index: 10; margin: 0 auto 24px; padding: 8px 0 10px; background: var(--vp-c-bg); }
 /* Beside it, a right column as wide as the text leaves, kept in view */
 :global(.aside .demo) { position: static; margin: 0; padding: 0; }
-:global(.VPDoc:not(.has-sidebar):has(.demo) .content) { flex: 0 0 580px; min-width: 0; }
-:global(.VPDoc:has(.demo) .aside) { min-width: 0; max-width: 972px; }
+:global(.VPDoc:not(.has-sidebar):has(.demo) .content) { flex: 1 1 580px; min-width: 0; max-width: 760px; }
+:global(.VPDoc:has(.demo) .aside) { flex: 0 1 632px; min-width: 0; max-width: 632px; }
 :global(.VPDoc:has(.demo) .aside-container) { position: sticky; width: auto; height: auto; }
 :global(.VPDoc:has(.demo) .aside-curtain) { display: none; }
 :global(.VPDoc:not(.has-sidebar):has(.demo) .container) { max-width: 1600px; }
