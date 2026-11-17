@@ -18,70 +18,98 @@ demo:
 
 # Signing a PSBT
 
-SeedSigner signs bitcoin transactions offline: a wallet shows the transaction as a QR code, SeedSigner reads it
-with its camera, shows what it spends, and answers with a QR code of the signed transaction.
-This port runs SeedSigner's own Python on a Raspberry Pi Pico 2, and the device beside this text runs the same
-build in your browser, drawn as the case of its [carrier board](https://github.com/habakan/pico-lcd-cam-carrier).
+Your wallet software (Sparrow, Nunchuk and others) builds the transaction. SeedSigner holds the key: it reads the
+transaction from a QR code, shows you what it spends, and signs it only once you approve. The signed transaction
+goes back to the wallet as another QR code.
 
-## The device beside this text {#intro}
+This page walks through SeedSigner's side, one screen per section. The device beside it is the real firmware
+running in your browser: as you scroll, it moves to the screen the section describes.
+For the wallet's side, building the transaction and broadcasting it, see SeedSigner's
+[Independent Custody Guide](https://seedsigner.com/seedsigner-independent-custody-guide/).
 
-It is not a mock-up. The firmware's frozen Python, micropython-pil's drawing code and bitwasm-signer's C signer
-are built into MicroPython's WebAssembly port instead of its RP2350 one, and the PSBT parser runs in WAMR as on the
-Pico. The screens are SeedSigner's, in the order SeedSigner shows them.
+## Using this page {#intro}
 
-As you scroll, the device moves to the screen each section describes. With **Follow device**, use it yourself
-and the text follows. Click the joystick's sides and middle and the three keys, or use the arrow keys, Enter,
-and 1 2 3.
+- **Scroll** and the device follows the text. Switch to **Follow device** to use it yourself; the text then follows the device.
+- **Controls:** click the arrows around the joystick or its middle, and the three keys on the right.
+  On a keyboard: the arrow keys, Enter, and 1 2 3.
+- **Back:** on most screens, left goes back to the previous screen.
 
 ::: warning A demo
 A browser tab is not an offline signer. The seed here is BIP39's test seed, which everyone knows.
 Never enter a seed you use.
 :::
 
-The browser has no camera to point at a wallet yet: each scan reads a recorded one instead, the same frames the
-tests feed the device. The first is a PSBT spending two P2WPKH inputs, the second the test seed's SeedQR.
+There is no camera here. Each scan reads a recorded QR code instead: first a transaction spending two
+inputs, then the test seed.
 
-## 1. Scan the PSBT {#scan}
+## 1. Home: Scan {#scan}
 
-From Home, **Scan** opens the camera. The wallet shows the PSBT as an animated QR code (UR, `crypto-psbt`), and
-SeedSigner reads its frames, in any order, until it has the whole PSBT.
+**Do:** choose **Scan**, then point the camera at the QR code your wallet shows.
 
-The PSBT carries no keys. SeedSigner next asks which seed to sign with.
+A transaction is too large for one QR code, so the wallet shows it as an animated one that cycles through
+parts. SeedSigner reads the parts in any order and moves on once it has them all.
 
-## 2. Choose the seed {#seed}
+## 2. Select Signer {#seed}
 
-SeedSigner keeps no seed once it is off. Each time, the seed is entered again: as words, or here, by scanning
-its SeedQR.
-SeedSigner shows the seed's fingerprint, `73c5da0a` for the test seed. Check that it is the one your wallet
-expects before going on.
+SeedSigner forgets the seed when it is switched off, so it asks for it each time.
 
-## 3. Overview {#overview}
+**Do:** choose **Scan a seed** and scan your SeedQR, or type the 12 or 24 words.
 
-The review starts with the amount sent and a diagram of where the inputs go: one recipient, the fee, and change
-back to this seed.
+**Check:** the **fingerprint** on Finalize Seed (`73c5da0a` here) matches the one your wallet shows for this
+key. A different fingerprint means a different seed, or a typo in it. Then choose **Done**.
 
-## 4. Transaction math {#math}
+## 3. Review Transaction {#overview}
 
-The inputs' total, minus what goes to the recipient and to the fee, is the change:
+The amount you are sending, and a diagram of where the money goes: here two inputs, one recipient, the fee, and
+change back to you.
+
+**Check:** the number of recipients is what you expect. An extra output you did not ask for is a reason to stop.
+
+**Do:** choose **Review details**.
+
+## 4. Transaction Math {#math}
+
+What goes in, minus what is sent and the fee, is what comes back to you as change:
 200,001 − 99,550 − 900 = 99,551 sats.
 
-## 5. Recipient {#recipient}
+**Check:** the fee. It is paid to miners and cannot be recovered.
 
-The address the 99,550 sats go to. Compare it with the one you meant to pay, on the device, not only in the wallet.
+**Do:** choose **Review recipients**.
 
-## 6. Change {#change}
+## 5. Will Send {#recipient}
 
-An output counts as change only if SeedSigner derives the same address from this seed and the path the PSBT
-gives. Here it does, so the change is shown as verified rather than as a second recipient.
+The address the payment goes to, with its first and last characters in orange.
 
-## 7. Approve {#approve}
+**Check:** the address against the one you meant to pay, from a source other than the wallet on your computer
+(the invoice, the recipient). A compromised computer can show you one address and pay another; SeedSigner
+shows the one in the transaction it signs.
 
-Nothing is signed until this screen. **Approve transaction** signs both inputs.
+**Do:** choose **Next**.
 
-## 8. The signed PSBT {#signed}
+## 6. Your Change {#change}
 
-The signed PSBT comes back as an animated QR code for the wallet to scan and broadcast.
-Read off this page's screen, it is the same 381 bytes that upstream SeedSigner signs from the same PSBT and seed.
+The amount returning to you. **Address verified!** means SeedSigner worked the address out from your seed
+itself, so the change really comes back to you.
+
+**Check:** change you expected is here and not on Will Send. SeedSigner lists an output it cannot prove is
+yours as a recipient.
+
+**Do:** choose **Next**.
+
+## 7. Sign Transaction {#approve}
+
+Nothing has been signed yet. To stop here, go back with left, or turn the device off.
+
+**Do:** choose **Approve transaction** to sign.
+
+## 8. The signed transaction {#signed}
+
+SeedSigner shows the signed transaction as an animated QR code.
+
+**Do:** scan it with your wallet, which then broadcasts it. The key itself never left SeedSigner.
+
+The transaction signed here is the same 381 bytes that upstream SeedSigner signs from the same transaction
+and seed.
 
 ## Other screens {#menus}
 
@@ -101,10 +129,16 @@ addresses or verify one.
 
 Language, units, and the advanced and hardware options, as on SeedSigner.
 
-## Differences from the device {#differences}
+## How this page works {#how}
 
-- **Camera**: recorded scans instead of a live camera.
-- **Threads**: the page has one thread. SeedSigner's threads (spinners, animated QR codes) take turns on it,
-  every few milliseconds and whenever one waits.
-- **Memory**: the browser does not hold the build to the Pico's 520 KB. The numbers on the
-  [project page](https://github.com/habakan/seedsigner-pico/blob/HEAD/pico/README.md#measured) are from the device.
+The device is not a mock-up. It runs the same firmware as
+[SeedSigner on the Raspberry Pi Pico 2](https://github.com/habakan/seedsigner-pico): SeedSigner's own Python,
+built for the browser with MicroPython's WebAssembly port, drawn as the case of its
+[carrier board](https://github.com/habakan/pico-lcd-cam-carrier).
+
+What differs from the device:
+
+- **Camera:** recorded scans instead of a live camera.
+- **Speed:** the screen is held to the device's drawing speed, but the browser computes faster than the Pico.
+- **Memory:** the browser does not hold the build to the Pico's 520 KB. The
+  [measured numbers](https://github.com/habakan/seedsigner-pico/blob/HEAD/pico/README.md#measured) are from the device.
