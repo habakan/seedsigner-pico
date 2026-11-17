@@ -33,13 +33,23 @@
   .stick:has([data-gp="17"].on) .cap { translate: calc(-.7 * var(--mm)) 0; }
   .stick:has([data-gp="13"].on) .cap { translate: calc(.7 * var(--mm)) 0; }
   .stick:has([data-gp="26"].on) .cap { filter: brightness(.85); scale: .95; }
-  /* Four sides and the middle of the cap, each a button */
-  .stick button { position: absolute; inset: 0; border: 0; padding: 0; background: none; cursor: pointer; touch-action: none; }
+  /* Four sides and the middle of the cap, each a button reaching out to the arrows printed around it, which light
+     up under the pointer and while held. The page draws them; the case has none */
+  .stick button { position: absolute; inset: calc(-3.2 * var(--mm)); border: 0; padding: 0; background: none; cursor: pointer; touch-action: none; }
+  .arrow { position: absolute; left: 50%; top: 50%; width: calc(2.6 * var(--mm)); height: calc(1.6 * var(--mm)); background: #a5a99e;
+    clip-path: polygon(50% 0, 100% 100%, 0 100%); pointer-events: none; transition: background 80ms;
+    translate: -50% -50%; rotate: var(--r); transform: translateY(calc(-8.6 * var(--mm))); }
+  .arrow.u { --r: 0deg; } .arrow.r { --r: 90deg; } .arrow.d { --r: 180deg; } .arrow.l { --r: 270deg; }
+  .cap::after { content: ""; position: absolute; inset: 34%; border-radius: 50%; box-shadow: inset 0 0 0 calc(.25 * var(--mm)) rgb(120 80 20 / .35); transition: box-shadow 80ms; }
+  .stick:has([data-gp="20"]:is(:hover, .on)) .u, .stick:has([data-gp="13"]:is(:hover, .on)) .r,
+  .stick:has([data-gp="22"]:is(:hover, .on)) .d, .stick:has([data-gp="17"]:is(:hover, .on)) .l { background: #f7931a; }
+  .stick:has([data-gp="26"]:is(:hover, .on)) .cap::after { box-shadow: inset 0 0 0 calc(.35 * var(--mm)) #f7931a, 0 0 calc(.8 * var(--mm)) #f7931a; }
+  .key:hover::after { filter: brightness(1.06); }
   .stick [data-gp="20"] { clip-path: polygon(0 0, 100% 0, 50% 50%); }
   .stick [data-gp="22"] { clip-path: polygon(0 100%, 100% 100%, 50% 50%); }
   .stick [data-gp="17"] { clip-path: polygon(0 0, 0 100%, 50% 50%); }
   .stick [data-gp="13"] { clip-path: polygon(100% 0, 100% 100%, 50% 50%); }
-  .stick [data-gp="26"] { inset: 32%; border-radius: 50%; }
+  .stick [data-gp="26"] { inset: 30%; border-radius: 50%; }
   /* KEY1-3: Orange Pill's 8 x 4.7 mm caps, the first red */
   .key { left: calc(70.2 * var(--mm)); width: calc(8.5 * var(--mm)); height: calc(5.2 * var(--mm)); border: 0; padding: calc(.25 * var(--mm));
     background: #5d6660; cursor: pointer; touch-action: none; }
@@ -63,13 +73,14 @@
   <div class="case">
     <div class="window"><div class="glass"><canvas id="screen" width="240" height="240"></canvas><p class="status" id="status">Loading…</p></div></div>
     <div class="stick" role="group" aria-label="Joystick"><span class="cap"></span>
-      <button data-gp="20" aria-label="Up"></button><button data-gp="22" aria-label="Down"></button>
-      <button data-gp="17" aria-label="Left"></button><button data-gp="13" aria-label="Right"></button>
-      <button data-gp="26" aria-label="Press"></button>
+      <span class="arrow u"></span><span class="arrow r"></span><span class="arrow d"></span><span class="arrow l"></span>
+      <button data-gp="20" aria-label="Up" title="Up (↑)"></button><button data-gp="22" aria-label="Down" title="Down (↓)"></button>
+      <button data-gp="17" aria-label="Left" title="Left (←)"></button><button data-gp="13" aria-label="Right" title="Right (→)"></button>
+      <button data-gp="26" aria-label="Press" title="Press (Enter)"></button>
     </div>
-    <button class="key k1" data-gp="27" aria-label="Key 1"></button>
-    <button class="key k2" data-gp="28" aria-label="Key 2"></button>
-    <button class="key k3" data-gp="1" aria-label="Key 3"></button>
+    <button class="key k1" data-gp="27" aria-label="Key 1" title="KEY1 (1)"></button>
+    <button class="key k2" data-gp="28" aria-label="Key 2" title="KEY2 (2)"></button>
+    <button class="key k3" data-gp="1" aria-label="Key 3" title="KEY3 (3)"></button>
   </div>
   <p>Click the joystick's sides and middle and the keys, or use the arrow keys, Enter and 1 2 3. A demo: never type in a seed you use.</p>
 </main>
