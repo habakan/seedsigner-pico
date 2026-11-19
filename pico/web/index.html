@@ -63,7 +63,6 @@
   @media (max-width: 680px) { .case { --mm: 3.6px; } }
   .cam { display: flex; align-items: center; gap: 10px; font-size: 13px; }
   .cam button { font: inherit; padding: 3px 10px; border: 1px solid currentColor; background: none; color: inherit; cursor: pointer; }
-  .cam button:disabled { cursor: default; opacity: .6; }
   /* ?embed, in the docs: the case alone, which the docs scale */
   .embed body { background: transparent; }
   .embed main { padding: 6px 13px 20px; }
@@ -155,13 +154,24 @@ function snap() {
   return px;
 }
 const camNote = document.getElementById("camnote");
+const DEMO_NOTE = camNote.textContent;
+// One button switches between the two: the webcam, and the demo's PSBT and test seed
 document.getElementById("webcam").addEventListener("click", async (e) => {
+  const b = e.currentTarget;
+  if (cam.stream) {
+    cam.stream.getTracks().forEach((t) => t.stop());
+    cam.stream = null;
+    M?.HEAPU8.fill(0, M._web_camera_frame(), M._web_camera_frame() + 320 * 240);
+    b.textContent = "Use webcam";
+    camNote.textContent = DEMO_NOTE;
+    return;
+  }
   try {
     cam.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } } });
     Object.assign(cam.video, { srcObject: cam.stream, muted: true, playsInline: true });
     await cam.video.play();
-    e.target.disabled = true;
-    camNote.textContent = "Scan now reads the webcam";
+    b.textContent = "Use demo QR";
+    camNote.textContent = "Scan reads the webcam";
   } catch (err) {
     cam.stream = null;
     camNote.textContent = "No webcam: " + err.name;
