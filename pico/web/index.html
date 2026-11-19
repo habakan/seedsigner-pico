@@ -66,6 +66,9 @@
   .embed main { padding: 6px 13px 20px; }
   .embed main > p { display: none; }
   .embed .case { --mm: 10px; }
+  /* ?embed=fit, in a page that cannot scale the frame: the case as wide as the frame, which keeps 92:41.2 */
+  .fit body { overflow: hidden; } .fit main { padding: 0 0 calc(1.8 * var(--mm)); }
+  .fit .case { --mm: calc(100vw / 92); margin: 0 auto; }
 </style>
 </head>
 <body>
@@ -84,7 +87,9 @@
   </div>
   <p>Click the joystick's sides and middle and the keys, or use the arrow keys, Enter and 1 2 3. A demo: never type in a seed you use.</p>
 </main>
-<script>if (new URLSearchParams(location.search).has("embed")) document.documentElement.classList.add("embed");</script>
+<script>const q = new URLSearchParams(location.search);
+if (q.has("embed")) document.documentElement.classList.add("embed");
+if (q.get("embed") === "fit") document.documentElement.classList.add("fit"), document.documentElement.dataset.theme = "light";</script>
 <script type="module">
 import { loadMicroPython } from "./micropython.mjs";
 
