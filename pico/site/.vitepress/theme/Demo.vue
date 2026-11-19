@@ -22,7 +22,7 @@ const pinned = () => nav() + (aside() ? 0 : figure.value?.offsetHeight ?? 0);
 
 type Device = { screen: string; home(): void; tap(gp: number): void };
 const device = () => (frame.value?.contentWindow as (Window & { seedsigner?: Device }) | null)?.seedsigner;
-const KEYS: Record<string, number> = { up: 20, down: 22, left: 17, right: 13, press: 26, "1": 27, "2": 28, "3": 1 };
+const KEYS: Record<string, number> = { up: 13, down: 17, left: 20, right: 22, press: 26, "1": 27, "2": 28, "3": 1 };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // `demo:` maps section ids to a scene played from Home: a key name taps that key, "@View" waits for that screen.

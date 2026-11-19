@@ -28,10 +28,10 @@
     border-radius: 50%; background: radial-gradient(#5d6660 55%, #b9bcb0 72%, #d6d8ce); }
   .cap { position: absolute; inset: calc(1.5 * var(--mm)); border-radius: 50%; background: radial-gradient(circle at 40% 35%, #f3c77c, #e5ac56 55%, #b98235);
     box-shadow: 0 calc(.5 * var(--mm)) calc(.8 * var(--mm)) rgb(0 0 0 / .35); transition: translate 60ms, filter 60ms; pointer-events: none; }
-  .stick:has([data-gp="20"].on) .cap { translate: 0 calc(-.7 * var(--mm)); }
-  .stick:has([data-gp="22"].on) .cap { translate: 0 calc(.7 * var(--mm)); }
-  .stick:has([data-gp="17"].on) .cap { translate: calc(-.7 * var(--mm)) 0; }
-  .stick:has([data-gp="13"].on) .cap { translate: calc(.7 * var(--mm)) 0; }
+  .stick:has([data-gp="13"].on) .cap { translate: 0 calc(-.7 * var(--mm)); }
+  .stick:has([data-gp="17"].on) .cap { translate: 0 calc(.7 * var(--mm)); }
+  .stick:has([data-gp="20"].on) .cap { translate: calc(-.7 * var(--mm)) 0; }
+  .stick:has([data-gp="22"].on) .cap { translate: calc(.7 * var(--mm)) 0; }
   .stick:has([data-gp="26"].on) .cap { filter: brightness(.85); scale: .95; }
   /* Four sides and the middle of the cap, each a button reaching out to the arrows printed around it, which light
      up under the pointer and while held. The page draws them; the case has none */
@@ -41,14 +41,14 @@
     translate: -50% -50%; rotate: var(--r); transform: translateY(calc(-8.6 * var(--mm))); }
   .arrow.u { --r: 0deg; } .arrow.r { --r: 90deg; } .arrow.d { --r: 180deg; } .arrow.l { --r: 270deg; }
   .cap::after { content: ""; position: absolute; inset: 34%; border-radius: 50%; box-shadow: inset 0 0 0 calc(.25 * var(--mm)) rgb(120 80 20 / .35); transition: box-shadow 80ms; }
-  .stick:has([data-gp="20"]:is(:hover, .on)) .u, .stick:has([data-gp="13"]:is(:hover, .on)) .r,
-  .stick:has([data-gp="22"]:is(:hover, .on)) .d, .stick:has([data-gp="17"]:is(:hover, .on)) .l { background: #f7931a; }
+  .stick:has([data-gp="13"]:is(:hover, .on)) .u, .stick:has([data-gp="22"]:is(:hover, .on)) .r,
+  .stick:has([data-gp="17"]:is(:hover, .on)) .d, .stick:has([data-gp="20"]:is(:hover, .on)) .l { background: #f7931a; }
   .stick:has([data-gp="26"]:is(:hover, .on)) .cap::after { box-shadow: inset 0 0 0 calc(.35 * var(--mm)) #f7931a, 0 0 calc(.8 * var(--mm)) #f7931a; }
   .key:hover::after { filter: brightness(1.06); }
-  .stick [data-gp="20"] { clip-path: polygon(0 0, 100% 0, 50% 50%); }
-  .stick [data-gp="22"] { clip-path: polygon(0 100%, 100% 100%, 50% 50%); }
-  .stick [data-gp="17"] { clip-path: polygon(0 0, 0 100%, 50% 50%); }
-  .stick [data-gp="13"] { clip-path: polygon(100% 0, 100% 100%, 50% 50%); }
+  .stick [data-gp="13"] { clip-path: polygon(0 0, 100% 0, 50% 50%); }
+  .stick [data-gp="17"] { clip-path: polygon(0 100%, 100% 100%, 50% 50%); }
+  .stick [data-gp="20"] { clip-path: polygon(0 0, 0 100%, 50% 50%); }
+  .stick [data-gp="22"] { clip-path: polygon(100% 0, 100% 100%, 50% 50%); }
   .stick [data-gp="26"] { inset: 30%; border-radius: 50%; }
   /* KEY1-3: Orange Pill's 8 x 4.7 mm caps, the first red */
   .key { left: calc(70.2 * var(--mm)); width: calc(8.5 * var(--mm)); height: calc(5.2 * var(--mm)); border: 0; padding: calc(.25 * var(--mm));
@@ -77,8 +77,8 @@
     <div class="window"><div class="glass"><canvas id="screen" width="240" height="240"></canvas><p class="status" id="status">Loading…</p></div></div>
     <div class="stick" role="group" aria-label="Joystick"><span class="cap"></span>
       <span class="arrow u"></span><span class="arrow r"></span><span class="arrow d"></span><span class="arrow l"></span>
-      <button data-gp="20" aria-label="Up" title="Up (↑)"></button><button data-gp="22" aria-label="Down" title="Down (↓)"></button>
-      <button data-gp="17" aria-label="Left" title="Left (←)"></button><button data-gp="13" aria-label="Right" title="Right (→)"></button>
+      <button data-gp="13" aria-label="Up" title="Up (↑)"></button><button data-gp="17" aria-label="Down" title="Down (↓)"></button>
+      <button data-gp="20" aria-label="Left" title="Left (←)"></button><button data-gp="22" aria-label="Right" title="Right (→)"></button>
       <button data-gp="26" aria-label="Press" title="Press (Enter)"></button>
     </div>
     <button class="key k1" data-gp="27" aria-label="Key 1" title="KEY1 (1)"></button>
@@ -97,7 +97,7 @@ import { loadMicroPython } from "./micropython.mjs";
 // than its 225 ms before a held key repeats
 const HOLD_MS = 80;
 const down = new Map();  // GP -> time it was pressed, or Infinity while held
-const KEYS = { ArrowUp: 20, ArrowDown: 22, ArrowLeft: 17, ArrowRight: 13, Enter: 26, " ": 26, "1": 27, "2": 28, "3": 1 };
+const KEYS = { ArrowUp: 13, ArrowDown: 17, ArrowLeft: 20, ArrowRight: 22, Enter: 26, " ": 26, "1": 27, "2": 28, "3": 1 };
 const buttons = new Map([...document.querySelectorAll("button[data-gp]")].map((b) => [+b.dataset.gp, b]));
 function press(gp) { down.set(gp, Infinity); buttons.get(gp)?.classList.add("on"); }
 function release(gp) {
