@@ -1,7 +1,10 @@
-# main.py for the web page: the buttons are the page's keys (js.seedsigner.pressed), the camera finds no code
-# yet, and _gfx draws to its canvas. Otherwise SeedSigner starts as on the Pico
+# main.py for the web page: the buttons are the page's keys (js.seedsigner.pressed), the camera its webcam
+# (or the demo's codes), and _gfx draws to its canvas. Otherwise SeedSigner starts as on the Pico
 import sys
 import _thread
+from binascii import unhexlify
+
+import _webcam
 import js
 
 _main = _thread.get_ident()
@@ -28,26 +31,42 @@ class machine:  # MicroPython cannot make a module object here; a class serves f
 
 
 class _camera:
-    _frame = bytes(240 * 240 * 2)
-
+    # The page's webcam (index.html): read() is the code in its last frame, frame() that frame's greys
     def open():
         pass
 
-    close = capture = open
+    close = open
+
+    def capture():
+        js.seedsigner.grab()
 
     def read(budget=0):
-        return None
+        code = js.seedsigner.readQR()
+        return unhexlify(code) if code else None
 
     def frame():
-        return _camera._frame
+        return _webcam.frame()
 
     def stats():
-        return (0, 0, 0)
+        s = js.seedsigner.stats()
+        return (s[0], s[1], 0)
 
 
 sys.modules["machine"], sys.modules["_camera"] = machine, _camera
 import pico_boot
 import seedsigner.hardware.camera as _cam
+
+_stream = _cam.Camera.start_video_stream_mode
+
+
+def _streaming(self, *args, **kwargs):
+    # With the webcam on, a scan reads it rather than the demo's codes
+    _stream(self, *args, **kwargs)
+    if js.seedsigner.webcam():
+        self._injecting = False
+
+
+_cam.Camera.start_video_stream_mode = _streaming
 from seedsigner.controller import Controller
 from seedsigner.models.threads import BaseThread
 from seedsigner.views.screensaver import OpeningSplashView

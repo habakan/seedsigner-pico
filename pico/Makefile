@@ -143,7 +143,7 @@ web: py patch $(OUT)/web/libsigner.a $(OUT)/web/wamr/libiwasm.a
 	$(MAKE) -C $(MPY_DIR)/ports/webassembly -j8 VARIANT_DIR=$(abspath web/variant) BUILD=$(abspath $(OUT)/web/mpy) \
 	  USER_C_MODULES="$(abspath modules) $(abspath web/cmod)" BITWASM_SIGNER=$(abspath $(BS)) \
 	  BITWASM_SIGNER_LIB=$(abspath $(OUT)/web/libsigner.a) WAMR_ROOT=$(abspath $(WAMR_ROOT)) WAMR_LIB_DIR=$(abspath $(OUT)/web/wamr)
-	mkdir -p $(DEVICE) && cp web/index.html $(OUT)/web/mpy/micropython.mjs $(OUT)/web/mpy/micropython.wasm $(DEVICE)/
+	mkdir -p $(DEVICE) && cp web/index.html web/vendor/jsQR.js web/vendor/jsQR-LICENSE $(OUT)/web/mpy/micropython.mjs $(OUT)/web/mpy/micropython.wasm $(DEVICE)/
 	../.venv/bin/python web/demo_inject.py $(DEVICE)/demo_inject.txt
 .PHONY: web
 

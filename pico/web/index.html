@@ -61,14 +61,19 @@
   :focus-visible { outline: 2px solid #f7931a; outline-offset: 2px; }
   @media (max-width: 960px) { .case { --mm: 7px; } }
   @media (max-width: 680px) { .case { --mm: 3.6px; } }
+  .cam { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+  .cam button { font: inherit; padding: 3px 10px; border: 1px solid currentColor; background: none; color: inherit; cursor: pointer; }
+  .cam button:disabled { cursor: default; opacity: .6; }
   /* ?embed, in the docs: the case alone, which the docs scale */
   .embed body { background: transparent; }
   .embed main { padding: 6px 13px 20px; }
   .embed main > p { display: none; }
   .embed .case { --mm: 10px; }
-  /* ?embed=fit, in a page that cannot scale the frame: the case as wide as the frame, which keeps 92:41.2 */
-  .fit body { overflow: hidden; } .fit main { padding: 0 0 calc(1.8 * var(--mm)); }
+  .embed:not(.fit) .cam { display: none; }
+  /* ?embed=fit, in a page that cannot scale the frame: the case and the webcam's row as wide as the frame, 92:47.4 */
+  .fit body { overflow: hidden; } .fit main { --mm: calc(100vw / 92); gap: calc(1.2 * var(--mm)); padding: 0 0 calc(1.8 * var(--mm)); }
   .fit .case { --mm: calc(100vw / 92); margin: 0 auto; }
+  .fit .cam { height: calc(5 * var(--mm)); font-size: max(11px, calc(2 * var(--mm))); }
 </style>
 </head>
 <body>
@@ -85,11 +90,13 @@
     <button class="key k2" data-gp="28" aria-label="Key 2" title="KEY2 (2)"></button>
     <button class="key k3" data-gp="1" aria-label="Key 3" title="KEY3 (3)"></button>
   </div>
+  <div class="cam"><button id="webcam" type="button">Use webcam</button><span id="camnote">Without it, Scan reads a demo PSBT and the test seed</span></div>
   <p>Click the joystick's sides and middle and the keys, or use the arrow keys, Enter and 1 2 3. A demo: never type in a seed you use.</p>
 </main>
 <script>const q = new URLSearchParams(location.search);
 if (q.has("embed")) document.documentElement.classList.add("embed");
 if (q.get("embed") === "fit") document.documentElement.classList.add("fit"), document.documentElement.dataset.theme = "light";</script>
+<script src="jsQR.js"></script>
 <script type="module">
 import { loadMicroPython } from "./micropython.mjs";
 
@@ -119,7 +126,47 @@ globalThis.seedsigner = {
   view(name) { this.screen = name; dispatchEvent(new CustomEvent("seedsigner:view", { detail: name })); },
   home() { homing = true; },
   tap(gp) { press(gp); down.set(gp, performance.now()); setTimeout(() => buttons.get(gp)?.classList.remove("on"), 150); },
+  webcam() { return cam.stream !== null; },
+  grab() { if (cam.stream) snap(); },
+  stats() { return [cam.lo, cam.hi]; },
+  readQR() {
+    if (!cam.stream) return null;
+    const r = jsQR(snap().data, cam.w, cam.h, { inversionAttempts: "dontInvert" });
+    return r ? Array.from(r.binaryData, (b) => b.toString(16).padStart(2, "0")).join("") : null;
+  },
 };
+
+// The webcam, once asked for, stands in for the camera: each read takes its frame, writes its greys at the
+// camera's 320x240 where the preview draws them (camera_web.c), and jsQR looks for a code in it at 640x480
+const cam = { stream: null, video: document.createElement("video"), w: 640, h: 480, lo: 0, hi: 0 };
+const grabber = Object.assign(document.createElement("canvas"), { width: cam.w, height: cam.h });
+const gctx = grabber.getContext("2d", { willReadFrequently: true });
+function snap() {
+  const v = cam.video, vw = v.videoWidth || cam.w, vh = v.videoHeight || cam.h;
+  const sw = Math.min(vw, vh * 4 / 3), sh = sw * 3 / 4;  // the middle 4:3 of the picture, as the sensor's
+  gctx.drawImage(v, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, cam.w, cam.h);
+  const px = gctx.getImageData(0, 0, cam.w, cam.h), d = px.data, ptr = M._web_camera_frame(), f = M.HEAPU8;
+  let lo = 255, hi = 0;
+  for (let y = 0; y < 240; y++) for (let x = 0; x < 320; x++) {
+    const o = (y * 2 * cam.w + x * 2) * 4, g = (d[o] * 77 + d[o + 1] * 150 + d[o + 2] * 29) >> 8;
+    f[ptr + y * 320 + x] = g; if (g < lo) lo = g; if (g > hi) hi = g;
+  }
+  cam.lo = lo; cam.hi = hi;
+  return px;
+}
+const camNote = document.getElementById("camnote");
+document.getElementById("webcam").addEventListener("click", async (e) => {
+  try {
+    cam.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } } });
+    Object.assign(cam.video, { srcObject: cam.stream, muted: true, playsInline: true });
+    await cam.video.play();
+    e.target.disabled = true;
+    camNote.textContent = "Scan now reads the webcam";
+  } catch (err) {
+    cam.stream = null;
+    camNote.textContent = "No webcam: " + err.name;
+  }
+});
 addEventListener("keydown", (e) => { if (e.key in KEYS) { e.preventDefault(); if (!e.repeat) press(KEYS[e.key]); } });
 addEventListener("keyup", (e) => { if (e.key in KEYS) release(KEYS[e.key]); });
 for (const [gp, b] of buttons) {
@@ -145,9 +192,10 @@ const screen = {
   },
 };
 
+let M;  // MicroPython's module, which the webcam writes its frames into
 const status = document.getElementById("status");
 const mp = await loadMicroPython({ heapsize: 1024 * 1024, stdout: (l) => console.log(l), stderr: (l) => console.error(l) });
-const M = mp._module;
+M = mp._module;
 M.screen = screen;
 // The demo's PSBT, as UR frames and then the test seed's SeedQR, read in place of the camera
 const inject = await fetch("demo_inject.txt");
