@@ -11,7 +11,7 @@ https://github.com/habakan/seedsigner-pico/security/advisories/new
 
 Include the release or commit, what an attacker can do, and how to reproduce it.
 
-- A flaw in `bitwasm-signer` itself (the signer, the PSBT parser): https://github.com/bitwasm-project/bitwasm-signer/security/advisories/new
+- A flaw in `bitwasm-signer` itself (the signer, the PSBT parser): https://github.com/habakan/bitwasm-signer/security/advisories/new
 - A flaw that is also in upstream SeedSigner, in code this port has not changed: upstream's policy applies, in the
   root `SECURITY.md`. If you are not sure which it is, report it here and it will be passed on.
 
