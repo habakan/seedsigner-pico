@@ -210,7 +210,7 @@ message's now is.
 ## Hardware
 
 The device is the one bitwasm-signer-pico is built on, on a breadboard
-([parts](https://github.com/bitwasm-project/bitwasm-signer-pico/blob/main/docs/hardware.md)), with SeedSigner's
+([parts](https://github.com/habakan/bitwasm-signer-pico/blob/main/docs/hardware.md)), with SeedSigner's
 controls in place of its two switches and the screen's RES on a GPIO, so that a flash also resets it.
 
 | part | here |

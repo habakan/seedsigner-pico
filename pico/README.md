@@ -63,7 +63,7 @@ went different ways because the boards are different:
 |---|---|---|
 | memory | PSRAM | 520 KB SRAM, no PSRAM |
 | screens | native LVGL screens behind a JSON screen contract | upstream's PIL screens, on a small PIL written for the Pico ([micropython-pil](https://github.com/habakan/micropython-pil), drawing in C) |
-| keys and PSBTs | embit, with C modules for secp256k1 and hashing | [bitwasm-signer](https://github.com/bitwasm-project/bitwasm-signer): its C signer linked in, its PSBT parser in WebAssembly on WAMR |
+| keys and PSBTs | embit, with C modules for secp256k1 and hashing | [bitwasm-signer](https://github.com/habakan/bitwasm-signer): its C signer linked in, its PSBT parser in WebAssembly on WAMR |
 | UR | cUR, in C | upstream's pure-Python ur2, with the heap in mind |
 | QR reading | | a Rust reader on the camera frame, in C |
 
@@ -122,7 +122,7 @@ git clone --depth 1 -b v1.29.0 https://github.com/micropython/micropython build/
 make -C build/micropython/mpy-cross
 
 # bitwasm-signer at the commit this build links, with secp256k1 and WAMR 2.4.5
-git clone https://github.com/bitwasm-project/bitwasm-signer ../bitwasm-signer
+git clone https://github.com/habakan/bitwasm-signer ../bitwasm-signer
 (cd ../bitwasm-signer && git checkout --detach 5cd14a1 && make deps wamr-deps)
 
 # Arm GNU Toolchain 14.2.Rel1 (arm-none-eabi), unpacked to ../arm-toolchain
