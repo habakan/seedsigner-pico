@@ -1,12 +1,17 @@
 # RPi.GPIO as SeedSigner's buttons use it, on the Pico. The Pi's header pins (BOARD numbering) map to
 # bitwasm-signer-pico's board_pins.h: the joystick and KEY1-3 where a Pi HAT has them
 from machine import Pin
+try:
+    import _touch  # a board with a touch screen for its buttons, whose pins are the LCD's and the camera's
+except ImportError:
+    _touch = None
 
 BOARD, BCM = 10, 11
 IN, OUT = 1, 0
 PUD_UP, PUD_DOWN, PUD_OFF = 22, 21, 20
 LOW, HIGH = 0, 1
 RPI_INFO = {"P1_REVISION": 3}
+HAS_TAPS = _touch is not None  # buttons.py asks for taps on the screen too
 
 BOARD_TO_GP = {
     31: 13,  # KEY_UP
@@ -32,6 +37,8 @@ def setwarnings(flag):
 
 
 def setup(channel, direction, pull_up_down=PUD_OFF, initial=None):
+    if _touch:
+        return
     gp = BOARD_TO_GP[channel]
     if direction == IN:
         pull = Pin.PULL_UP if pull_up_down == PUD_UP else Pin.PULL_DOWN if pull_up_down == PUD_DOWN else None
@@ -44,7 +51,7 @@ def setup(channel, direction, pull_up_down=PUD_OFF, initial=None):
 # framebuffer, so a flow can be driven and watched from a computer. Off, a signer takes no USB input
 serial_keys = False
 SERIAL_KEYS = {"u": 31, "d": 35, "l": 29, "r": 37, "p": 33, "1": 40, "2": 38, "3": 36}
-_poll, _pressed, _until, _queue = None, None, 0, []
+_poll, _pressed, _until, _queue, _taps, _hover = None, None, 0, [], [], None
 # Only core0's main thread (ident 1 on the rp2 port) reads them: a toast's thread on core1 also reads the
 # buttons, and holds the screen's lock that a screenshot takes
 MAIN_IDENT = 1
@@ -52,7 +59,7 @@ MAIN_IDENT = 1
 
 def _serial(channel):
     """True once for each key typed over USB serial, the first time a screen reads `channel`."""
-    global _poll, _pressed, _until
+    global _poll, _pressed, _until, _hover
     import _thread, sys, time
     if _thread.get_ident() != MAIN_IDENT:
         return _pressed == channel
@@ -67,14 +74,21 @@ def _serial(channel):
             from seedsigner.hardware.displays.ST7789 import screenshot
             import gc
             gc.collect()
-            import micropython, _wamr
+            import micropython
+            from bitwasm_signer.wamr import pool_info
             micropython.mem_info()  # its last line has the largest free block, in 16-byte blocks
-            print("free", gc.mem_free(), "wamr", _wamr.pool_info())  # the heap, after the screen just drawn
+            print("free", gc.mem_free(), "wamr", pool_info())  # the heap, after the screen just drawn
             if "pico_boot" in sys.modules:
                 print("ur errors", sys.modules["pico_boot"].ur_errors)
             print("<<FB")
             screenshot(lambda part: print(binascii.b2a_base64(part, newline=False).decode()))
             print("FB>>")
+        elif ch in "th":  # a tap, or a finger held down: x and y, three digits each
+            at = sys.stdin.read(6)
+            at = int(at[:3]), int(at[3:])
+            _hover = at if ch == "h" else None
+            if ch == "t":
+                _taps.append(at)
         elif ch in SERIAL_KEYS:
             _queue.append(SERIAL_KEYS[ch])
     now = time.ticks_ms()
@@ -93,7 +107,28 @@ def _serial(channel):
 def input(channel):
     if serial_keys and _serial(channel):
         return LOW
+    if _touch:
+        return LOW if SERIAL_KEYS.get(chr(_touch.key())) == channel else HIGH
     return _pins[channel].value()
+
+
+def tap():
+    """The (x, y) of the next tap on the screen, or None."""
+    return _taps.pop(0) if _taps else _touch.tap()
+
+
+def hover():
+    """The (x, y) of a finger that has not lifted yet, or None."""
+    return _hover or _touch.hover()
+
+
+def drop_taps():
+    _taps.clear()
+    _touch.drop()
+
+
+def touched():
+    return _touch.down() is not None
 
 
 def output(channel, value):

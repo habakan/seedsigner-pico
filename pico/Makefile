@@ -9,29 +9,65 @@ OUT := ../build/pico
 # arm for the Cortex-M33 cores, which secure boot needs (build-RPI_PICO2), or riscv for the Hazard3 cores
 # (build-RPI_PICO2-RISCV); PICO_TOOLCHAIN_PATH is a GCC for that architecture
 ARCH ?= arm
+# The board: pico-lcd-cam-carrier Rev E by default, or waveshare_touch_lcd_2 (modules/), which builds beside it
+CARRIER ?=
 # The date MicroPython builds in, from the last commit, so a release builds to the same bytes on any day
 SOURCE_DATE_EPOCH ?= $(shell git log -1 --format=%ct)
 # UI languages frozen in besides English: by default those OpenSans covers. A CJK language brings a Noto font
 # of 0.6 to 0.7 MB, so it goes in on its own: make rp2 LOCALES=ja (or ko, zh_Hans_CN)
 LOCALES ?= ca cs de el es fr id it nl no pl pt_BR ru tr vi
 BS = $(BITWASM_SIGNER)
-SIGNER_SRC = $(addprefix $(BS)/, signer/wasm_main.c signer/core.c signer/address.c signer/bip32.c signer/sighash.c \
-  signer/bip39.c signer/seedqr.c signer/bip85.c signer/multisig.c signer/cbor.c signer/ripemd160.c signer/sha512.c \
-  signer/secp_callbacks.c signer/secp256k1_unity.c signer/multisig_cbor.c parser/c/src/tx.c parser/c/src/sha256.c)
-SIGNER_FLAGS = -Os -DNDEBUG -Wno-unused-function -I$(BS)/signer -I$(BS)/parser/c/include \
-  -I$(BS)/third_party/secp256k1/include -I$(BS)/third_party/secp256k1/src -DENABLE_MODULE_EXTRAKEYS=1 \
-  -DENABLE_MODULE_SCHNORRSIG=1 -DENABLE_MODULE_RECOVERY=1 -DECMULT_WINDOW_SIZE=2 \
+# Whose PSBT parser, hashes, BIP32, BIP85, addresses, digests and libsecp256k1 are used: wally, libwally-core's, or
+# bitwasm, bitwasm-signer's own, with its parser.wasm on WAMR. What to sign and the formats libwally lacks are the same
+SIGNER ?= wally
+WALLY_ROOT ?=
+ifeq ($(filter wally bitwasm,$(SIGNER)),)
+$(error SIGNER is wally or bitwasm, not "$(SIGNER)")
+endif
+BUILD_SUFFIX = $(if $(filter bitwasm,$(SIGNER)),-bitwasm)
+SIGNER_SRC = $(addprefix $(BS)/, signer/wasm_main.c signer/core.c signer/bip39.c signer/seedqr.c signer/multisig.c \
+  signer/cbor.c signer/secp_callbacks.c signer/multisig_cbor.c parser/c/src/tx.c)
+OWN_SRC = $(addprefix $(BS)/, signer/address.c signer/bip32.c signer/sighash.c signer/bip85.c signer/ripemd160.c \
+  signer/sha512.c signer/secp256k1_unity.c parser/c/src/sha256.c)
+SIGNER_FLAGS = -Os -fPIC -DNDEBUG -Wno-unused-function -I$(BS)/signer -I$(BS)/parser/c/include \
+  -DENABLE_MODULE_EXTRAKEYS=1 -DENABLE_MODULE_SCHNORRSIG=1 -DENABLE_MODULE_RECOVERY=1 -DECMULT_WINDOW_SIZE=2 \
   -DUSE_EXTERNAL_DEFAULT_CALLBACKS=1 -DCOMB_BLOCKS=2 -DCOMB_TEETH=5
+OWN_FLAGS = $(SIGNER_FLAGS) -I$(BS)/third_party/secp256k1/include -I$(BS)/third_party/secp256k1/src
+WALLY = $(abspath $(WALLY_ROOT))
+WALLY_GLUE = $(abspath modules/bitwasm/wally)
+WALLY_FLAGS = $(SIGNER_FLAGS) -I$(WALLY)/src/secp256k1/include
+WALLY_LIB_FLAGS = $(WALLY_FLAGS) -DWALLY_ABI_NO_ELEMENTS -I$(WALLY_GLUE) -I$(WALLY)/include -I$(WALLY)/src/ccan \
+  -I$(WALLY)/src -I$(WALLY)
+# 64-bit pointers make libwally's structures about twice the Pico's
+WALLY_HOST_FLAGS = -DWALLY_POOL_KB=200
+NEED_SIGNER = test -n "$(BITWASM_SIGNER)" || { echo "set BITWASM_SIGNER to a bitwasm-signer checkout at the pinned commit"; exit 1; }
+NEED_WALLY = test -f "$(WALLY_ROOT)/src/secp256k1/include/secp256k1.h" || \
+  { echo "set WALLY_ROOT to a libwally-core checkout at the pinned commit, with its submodule, or SIGNER=bitwasm"; exit 1; }
+NEEDS = @$(NEED_SIGNER)$(if $(filter wally,$(SIGNER)),; $(NEED_WALLY))
 
-$(OUT)/unix/libsigner.a: $(SIGNER_SRC)
-	@test -n "$(BITWASM_SIGNER)" || { echo "set BITWASM_SIGNER to a bitwasm-signer checkout at the pinned commit"; exit 1; }
-	mkdir -p $(OUT)/unix/obj
-	cd $(OUT)/unix/obj && $(CC) $(SIGNER_FLAGS) -c $(abspath $(SIGNER_SRC))
-	rm -f $@ && ar rcs $@ $(OUT)/unix/obj/*.o
+$(OUT)/unix/bitwasm/libsigner.a: $(SIGNER_SRC) $(OWN_SRC)
+	@$(NEED_SIGNER)
+	mkdir -p $(@D)/obj
+	cd $(@D)/obj && $(CC) $(OWN_FLAGS) -c $(abspath $(SIGNER_SRC) $(OWN_SRC))
+	rm -f $@ && ar rcs $@ $(@D)/obj/*.o
 
-unix: $(OUT)/unix/libsigner.a
+$(OUT)/unix/wally/libsigner.a: $(SIGNER_SRC) $(wildcard modules/bitwasm/wally/*)
+	@$(NEED_SIGNER); $(NEED_WALLY)
+	mkdir -p $(@D)/obj
+	cd $(@D)/obj && $(CC) $(WALLY_FLAGS) -include $(WALLY_GLUE)/names.h -c $(abspath $(SIGNER_SRC)) && \
+	  $(CC) $(WALLY_LIB_FLAGS) $(WALLY_HOST_FLAGS) -c $(WALLY_GLUE)/backend.c $(WALLY_GLUE)/psbt.c $(WALLY_GLUE)/wally.c
+	rm -f $@ && ar rcs $@ $(@D)/obj/*.o
+
+# Both signers on this machine, over random and bitwasm-signer's test data (its make vectors): equal, or a failure
+VECTORS ?= $(BS)/parser/tests/vectors
+check-signers: $(OUT)/unix/bitwasm/libsigner.a $(OUT)/unix/wally/libsigner.a
+	for s in bitwasm wally; do $(CC) -shared -o $(OUT)/unix/$$s.so $(OUT)/unix/$$s/obj/*.o || exit 1; done
+	../.venv/bin/python tests/signer_backends.py $(OUT)/unix/bitwasm.so $(OUT)/unix/wally.so $(VECTORS)
+.PHONY: check-signers
+
+unix: $(OUT)/unix/$(SIGNER)/libsigner.a
 	$(MAKE) -C $(MPY_DIR)/ports/unix -j8 USER_C_MODULES=$(abspath modules) \
-	  BITWASM_SIGNER=$(abspath $(BS)) BITWASM_SIGNER_LIB=$(abspath $(OUT)/unix/libsigner.a) WAMR_ROOT=$(abspath $(WAMR_ROOT)) \
+	  BITWASM_SIGNER=$(abspath $(BS)) SIGNER=$(SIGNER) BITWASM_SIGNER_LIB=$(abspath $(OUT)/unix/$(SIGNER)/libsigner.a) WAMR_ROOT=$(abspath $(WAMR_ROOT)) \
 	  WAMR_LIB_DIR=$(abspath ../build/wamr)
 .PHONY: unix
 
@@ -55,8 +91,8 @@ py:
 	../.venv/bin/python tools/make_l10n.py $(OUT)/py/pico_l10n ../src/seedsigner/resources/seedsigner-translations/l10n $(LOCALES) > /dev/null
 	printf 'NAME = "%s"\nFORK = "%s"\nSHORT_COMMIT_HASH = "%s"\n' "$$(git describe --tags --exact-match 2>/dev/null || git rev-parse --short HEAD)" \
 	  "$$(git remote get-url origin | sed -E 's|.*[:/]([^/]+)/[^/]+$$|\1|')" "$$(git rev-parse --short HEAD)" > $(OUT)/py/pico_version.py
-	python3 -c "import sys; print('PARSER = ' + repr(open(sys.argv[1], 'rb').read()))" \
-	  ../src/seedsigner/resources/bitwasm/parser-no-ur.wasm > $(OUT)/py/bitwasm_modules.py
+	$(if $(filter bitwasm,$(SIGNER)),python3 -c "import sys; print('PARSER = ' + repr(open(sys.argv[1], 'rb').read()))" \
+	  ../src/seedsigner/resources/bitwasm/parser-no-ur.wasm > $(OUT)/py/bitwasm_modules.py)
 .PHONY: py
 
 # Every module as MicroPython bytecode, which also proves it parses
@@ -75,23 +111,24 @@ patch:
 .PHONY: patch
 
 rp2: py patch
-	@test -n "$(BITWASM_SIGNER)" || { echo "set BITWASM_SIGNER to a bitwasm-signer checkout at the pinned commit"; exit 1; }
-	BITWASM_SIGNER=$(abspath $(BITWASM_SIGNER)) WAMR_ROOT=$(abspath $(WAMR_ROOT)) \
+	$(NEEDS)
+	CARRIER=$(CARRIER) BITWASM_SIGNER=$(abspath $(BITWASM_SIGNER)) WAMR_ROOT=$(abspath $(WAMR_ROOT)) SIGNER=$(SIGNER) WALLY_ROOT=$(WALLY) \
 	  CMAKE_ARGS=-DMICROPY_HW_FLASH_STORAGE_BYTES=1048576 $(MAKE) -C $(MPY_DIR)/ports/rp2 -j8 BOARD=RPI_PICO2 $(if $(filter riscv,$(ARCH)),BOARD_VARIANT=RISCV) \
+	  BUILD=build-$(or $(CARRIER),RPI_PICO2$(if $(filter riscv,$(ARCH)),-RISCV))$(BUILD_SUFFIX) \
 	  USER_C_MODULES=$(abspath modules/micropython.cmake) FROZEN_MANIFEST=$(abspath manifest.py)
 .PHONY: rp2
 
 # The release build (pico/release): Arm only, no USB, boot.py and main.py frozen in; flashed in BOOTSEL mode
 rp2-release: py patch
-	@test -n "$(BITWASM_SIGNER)" || { echo "set BITWASM_SIGNER to a bitwasm-signer checkout at the pinned commit"; exit 1; }
-	BITWASM_SIGNER=$(abspath $(BITWASM_SIGNER)) WAMR_ROOT=$(abspath $(WAMR_ROOT)) SOURCE_DATE_EPOCH=$(SOURCE_DATE_EPOCH) \
-	  CMAKE_ARGS=-DMICROPY_HW_FLASH_STORAGE_BYTES=1048576 $(MAKE) -C $(MPY_DIR)/ports/rp2 -j8 BOARD_DIR=$(abspath release/SEEDSIGNER_PICO2) \
+	$(NEEDS)
+	BITWASM_SIGNER=$(abspath $(BITWASM_SIGNER)) WAMR_ROOT=$(abspath $(WAMR_ROOT)) SIGNER=$(SIGNER) WALLY_ROOT=$(WALLY) SOURCE_DATE_EPOCH=$(SOURCE_DATE_EPOCH) \
+	  CMAKE_ARGS=-DMICROPY_HW_FLASH_STORAGE_BYTES=1048576 $(MAKE) -C $(MPY_DIR)/ports/rp2 -j8 BOARD_DIR=$(abspath release/SEEDSIGNER_PICO2) BUILD=build-SEEDSIGNER_PICO2$(BUILD_SUFFIX) \
 	  USER_C_MODULES=$(abspath modules/micropython.cmake) FROZEN_MANIFEST=$(abspath manifest_release.py)
 .PHONY: rp2-release
 
 # rp2-release signed with KEY, a secp256k1 key (.pem), into $(OUT)/firmware-signed.uf2. The signature is a block
 # added at the end, so the rest is rp2-release's own bytes; otp.json holds the key's hash secure boot would check
-RELEASE_ELF = $(MPY_DIR)/ports/rp2/build-SEEDSIGNER_PICO2/firmware.elf
+RELEASE_ELF = $(MPY_DIR)/ports/rp2/build-SEEDSIGNER_PICO2$(BUILD_SUFFIX)/firmware.elf
 # A secured chip refuses a lower ROLLBACK than it has booted, counted in OTP's DEFAULT_BOOT_VERSION0/1 (0 to 47);
 # --clear has the bootrom zero all of SRAM, stacks included, where the runtime zeroes only .bss (and the heap in it)
 ROLLBACK ?= 1
@@ -118,10 +155,10 @@ device-install-dev:
 
 # The device without the device: the unix port with SeedSigner frozen in and micropython-pil's _gfx drawing to no
 # display, for pico/tests/sim_main.py (psbt_flow.py sim). Linux only: on macOS the port crashed in SeedSigner's threads
-sim: py patch $(OUT)/unix/libsigner.a
+sim: py patch $(OUT)/unix/$(SIGNER)/libsigner.a
 	$(MAKE) -C $(MPY_DIR)/ports/unix -j8 BUILD=build-sim MICROPY_PY_THREAD_GIL=1 FROZEN_MANIFEST=$(abspath manifest_sim.py) \
 	  USER_C_MODULES="$(abspath modules) $(abspath $(PIL_DIR)/cmod)" BITWASM_SIGNER=$(abspath $(BS)) \
-	  BITWASM_SIGNER_LIB=$(abspath $(OUT)/unix/libsigner.a) WAMR_ROOT=$(abspath $(WAMR_ROOT)) WAMR_LIB_DIR=$(abspath ../build/wamr)
+	  SIGNER=$(SIGNER) BITWASM_SIGNER_LIB=$(abspath $(OUT)/unix/$(SIGNER)/libsigner.a) WAMR_ROOT=$(abspath $(WAMR_ROOT)) WAMR_LIB_DIR=$(abspath ../build/wamr)
 .PHONY: sim
 
 # Run a script on the device with the modules mounted from the host: make device-smoke PORT=/dev/cu.usbmodem...

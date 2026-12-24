@@ -34,6 +34,11 @@ class ToolsImageEntropyLivePreviewScreen(BaseScreen):
         self.camera.start_video_stream_mode(resolution=(max_dimension, max_dimension), framerate=24, format="rgb")
 
 
+    def tap(self, x, y):
+        # As the prompt at the bottom reads: back on the left, capture on the right
+        return HardwareButtonsConstants.KEY_LEFT if x < self.canvas_width // 3 else HardwareButtonsConstants.KEY_PRESS
+
+
     def _run(self):
         # save preview image frames to use as additional entropy below
         preview_images = []
@@ -250,6 +255,11 @@ class ToolsImageEntropyLivePreviewScreen(BaseScreen):
 @dataclass
 class ToolsImageEntropyFinalImageScreen(BaseScreen):
     final_image: Image.Image = None
+
+    def tap(self, x, y):
+        # As the prompt reads: reshoot on the left, accept on the right
+        return HardwareButtonsConstants.KEY_LEFT if x < self.canvas_width // 2 else HardwareButtonsConstants.KEY_RIGHT
+
 
     def _run(self):
         instructions_font = Fonts.get_font(GUIConstants.get_body_font_name(), GUIConstants.get_button_font_size())

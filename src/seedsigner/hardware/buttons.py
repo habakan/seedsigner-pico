@@ -7,6 +7,9 @@ from seedsigner.models.singleton import Singleton
 
 logger = logging.getLogger(__name__)
 
+# A board with a touch screen (pico/lib/RPi/GPIO.py)
+HAS_TAPS = getattr(GPIO, "HAS_TAPS", False) is True
+
 
 class HardwareButtons(Singleton):
     if GPIO.RPI_INFO['P1_REVISION'] == 3: #This indicates that we have revision 3 GPIO
@@ -53,6 +56,9 @@ class HardwareButtons(Singleton):
 
             cls._instance.GPIO = GPIO
             cls._instance.override_ind = False
+            cls._instance.on_tap = None    # the current Screen's tap(x, y)
+            cls._instance.on_hover = None  # and its hover(x, y)
+            cls._instance.tapped_key = None
 
             # Track state over time so we can apply input delays/ignores as needed
             cls._instance.cur_input = None           # Track which direction or button was last pressed
@@ -92,9 +98,21 @@ class HardwareButtons(Singleton):
                 # Freeze any further processing for a moment to avoid having the wakeup
                 #   input register in the resumed UI.
                 time.sleep(self.next_repeat_threshold / 1000.0)
+                self.watch_taps(self.on_tap, self.on_hover)
 
                 # Resume from a fresh loop
                 continue
+
+            # Read before the tap, so that a finger just lifted is seen as a tap first
+            hover = GPIO.hover() if HAS_TAPS else None
+            if self.is_tapped(keys):
+                self.cur_input = None  # a tap is never the repeat of a held key
+                self.update_last_input_time()
+                key, self.tapped_key = self.tapped_key, None
+                return key
+
+            if HAS_TAPS and self.on_hover:
+                self.on_hover(hover)
 
             # Check each candidate key to see if it was pressed
             for key in keys:
@@ -136,6 +154,27 @@ class HardwareButtons(Singleton):
             time.sleep(0.01) # wait 10 ms to give CPU chance to do other things
 
 
+    def watch_taps(self, on_tap, on_hover=None):
+        """
+        Sends taps on a touch screen to `on_tap(x, y)`, which returns the key the tap
+        stands for, if any, and where a finger is held, or None, to `on_hover`. Taps made before now were meant for the screen before.
+        """
+        self.on_tap = on_tap
+        self.on_hover = on_hover
+        self.tapped_key = None
+        if HAS_TAPS:
+            GPIO.drop_taps()
+
+
+    def is_tapped(self, keys: List[int]) -> bool:
+        """ Whether a tap stands for one of the keys; it does until `tapped_key` is cleared """
+        if HAS_TAPS and self.on_tap and self.tapped_key is None:
+            at = GPIO.tap()
+            if at:
+                self.tapped_key = self.on_tap(*at)
+        return self.tapped_key is not None and self.tapped_key in keys
+
+
     def update_last_input_time(self):
         self.last_input_time = int(time.time() * 1000)
 
@@ -149,6 +188,10 @@ class HardwareButtons(Singleton):
         """ Returns True if one of the target keys/key is pressed """
         if key:
             keys = [key]
+        if self.is_tapped(keys):
+            self.tapped_key = None
+            self.update_last_input_time()
+            return True
         for key in keys:
             if self.GPIO.input(key) == self.GPIO.LOW:
                 self.update_last_input_time()
@@ -159,6 +202,8 @@ class HardwareButtons(Singleton):
 
     def has_any_input(self) -> bool:
         """ Returns True if any of the keys are pressed """
+        if HAS_TAPS and GPIO.touched():
+            return True
         for key in HardwareButtonsConstants.ALL_KEYS:
             if self.GPIO.input(key) == GPIO.LOW:
                 return True

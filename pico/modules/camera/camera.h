@@ -21,7 +21,7 @@ typedef struct {
     const camera_reg_t *regs; /* terminated by 0xff, 0xff; {0xfe, ms} waits ms milliseconds */
 } camera_model_t;
 
-extern const camera_model_t camera_ov7670;
+extern const camera_model_t camera_ov7670, camera_ov5640;
 
 /* Brings up only XCLK and SCCB (I2C1), which is as far as checking the wiring needs to go */
 void camera_bus_init(const camera_model_t *model);
@@ -31,6 +31,6 @@ bool camera_init(const camera_model_t *model);
  * timeout_ms */
 bool camera_capture(uint8_t *buf, uint32_t timeout_ms);
 /* Reads one register over SCCB, for checking the wiring */
-bool camera_read_reg(uint8_t reg, uint8_t *val);
+bool camera_read_reg(uint16_t reg, uint8_t *val);
 
 #endif

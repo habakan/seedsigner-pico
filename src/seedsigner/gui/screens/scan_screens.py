@@ -223,6 +223,11 @@ class ScanScreen(BaseScreen):
                     self.renderer.show_image(frame, show_direct=True)
 
 
+    def tap(self, x, y):
+        from seedsigner.hardware.buttons import HardwareButtonsConstants
+        return HardwareButtonsConstants.KEY_LEFT
+
+
     def _run(self):
         """
             _render() is mostly meant to be a one-time initial drawing call to set up the

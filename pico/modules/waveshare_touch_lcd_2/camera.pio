@@ -1,0 +1,14 @@
+; One byte a pixel (the OV5640's Y8) from an 8-bit parallel DVP camera; IN is based at D0
+
+.program dvp_y8
+.define VSYNC 8
+.define HREF 9
+.define PCLK 10
+    wait 0 gpio VSYNC
+    wait 1 gpio VSYNC       ; a frame starts
+.wrap_target
+    wait 1 gpio HREF
+    wait 1 gpio PCLK
+    in pins, 8
+    wait 0 gpio PCLK [1]    ; HREF settles before it is looked at again
+.wrap

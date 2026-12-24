@@ -7,7 +7,7 @@ from PIL.ImageOps import autocontrast
 from typing import List
 
 from seedsigner.helpers.l10n import mark_for_translation as _mft
-from seedsigner.gui.components import Button, CheckboxButton, CheckedSelectionButton, FontAwesomeIconConstants, Fonts, GUIConstants, Icon, IconButton, IconTextLine, SeedSignerIconConstants, TextArea
+from seedsigner.gui.components import Button, CheckboxButton, CheckedSelectionButton, FontAwesomeIconConstants, Fonts, GUIConstants, Icon, IconButton, IconTextLine, SeedSignerIconConstants, TextArea, nearest_button
 from seedsigner.gui.screens.scan_screens import ScanScreen
 from seedsigner.gui.screens.screen import BaseScreen, BaseTopNavScreen, ButtonListScreen, ButtonOption
 from seedsigner.hardware.buttons import HardwareButtonsConstants
@@ -172,6 +172,19 @@ class IOTestScreen(BaseTopNavScreen):
             is_scrollable_text=False,  # No help for l10n, but currently ScrollableTextLine interferes with the small button's left edge. (TODO:)
         )
         self.components.append(self.key3_button)
+
+
+    def tap(self, x, y):
+        return nearest_button(x, y, [
+            (HardwareButtonsConstants.KEY1, self.key1_button),
+            (HardwareButtonsConstants.KEY2, self.key2_button),
+            (HardwareButtonsConstants.KEY3, self.key3_button),
+            (HardwareButtonsConstants.KEY_PRESS, self.joystick_click_button),
+            (HardwareButtonsConstants.KEY_UP, self.joystick_up_button),
+            (HardwareButtonsConstants.KEY_DOWN, self.joystick_down_button),
+            (HardwareButtonsConstants.KEY_LEFT, self.joystick_left_button),
+            (HardwareButtonsConstants.KEY_RIGHT, self.joystick_right_button),
+        ])
 
 
     def _run(self):

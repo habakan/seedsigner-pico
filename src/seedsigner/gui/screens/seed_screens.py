@@ -10,7 +10,7 @@ from typing import List
 from seedsigner.hardware.buttons import HardwareButtons, HardwareButtonsConstants
 from seedsigner.helpers.qr import QR
 from seedsigner.gui.components import (Button, FontAwesomeIconConstants, Fonts, FormattedAddress, IconButton,
-    IconTextLine, SeedSignerIconConstants, TextArea, GUIConstants, reflow_text_into_pages)
+    IconTextLine, SeedSignerIconConstants, TextArea, GUIConstants, nearest_button, reflow_text_into_pages)
 from seedsigner.gui.keyboard import Keyboard, TextEntryDisplay
 from seedsigner.gui.renderer import Renderer
 from seedsigner.models.threads import BaseThread, ThreadsafeCounter
@@ -132,6 +132,48 @@ class SeedMnemonicEntryScreen(BaseTopNavScreen):
         self.matches_list_row_height = self.word_font_height + GUIConstants.COMPONENT_PADDING
 
 
+    def tap(self, x, y):
+        key = super().tap(x, y)
+        if key:
+            self.is_input_in_top_nav = self.top_nav.is_selected
+            return key
+
+        if self.possible_words and x >= self.matches_list_x:
+            key = nearest_button(x, y, [
+                (HardwareButtonsConstants.KEY1, self.matches_list_up_button),
+                (HardwareButtonsConstants.KEY2, self.matches_list_highlight_button),
+                (HardwareButtonsConstants.KEY3, self.matches_list_down_button),
+            ])
+            if key:
+                return key
+            # A word above or below the highlighted one is only highlighted: the rows are
+            # narrower than a fingertip, so taking the word needs a second tap.
+            if y < self.highlighted_row_y:
+                rows = -1 - (self.highlighted_row_y - GUIConstants.COMPONENT_PADDING - y) // self.matches_list_row_height
+            else:
+                rows = 1 + (y - self.highlighted_row_y - self.matches_list_highlight_button.height) // self.matches_list_row_height
+            i = self.selected_possible_words_index + rows
+            if 0 <= i < len(self.possible_words):
+                with self.renderer.lock:
+                    self.selected_possible_words_index = i
+                    self.render_possible_matches()
+                    self.renderer.show_image()
+            return None
+
+        with self.renderer.lock:
+            if self.select_key(x, y):
+                return HardwareButtonsConstants.KEY_PRESS
+
+
+    def select_key(self, x, y):
+        key = super().select_key(x, y)
+        if key:
+            self.is_input_in_top_nav = False
+            # Clear the letter the joystick was last on, which _run() would lock in instead
+            self.letters = self.letters[:-1] + [" "]
+        return key
+
+
     def calc_possible_alphabet(self, new_letter = False):
         if (self.letters and len(self.letters) > 1 and new_letter == False) or (len(self.letters) > 0 and new_letter == True):
             search_letters = self.letters[:]
@@ -139,12 +181,12 @@ class SeedMnemonicEntryScreen(BaseTopNavScreen):
                 search_letters.pop()
             self.calc_possible_words()
             letter_num = len(search_letters)
+            # In order and without duplicates: a letter per word took 1 KB at once, which the Pico's heap can lack
             possible_letters = []
             for word in self.possible_words:
-                if len(word)-1 >= letter_num:
+                if len(word)-1 >= letter_num and word[letter_num] not in possible_letters:
                     possible_letters.append(word[letter_num])
-            # remove duplicates and keep order
-            self.possible_alphabet = list(dict.fromkeys(possible_letters))[:]
+            self.possible_alphabet = possible_letters
         else:
             self.possible_alphabet = "abcdefghijklmnopqrstuvwxyz"
             self.possible_words = []
@@ -873,6 +915,19 @@ class SeedAddPassphraseScreen(BaseTopNavScreen):
         self.renderer.show_image()
 
 
+    def tap(self, x, y):
+        key = super().tap(x, y) or nearest_button(x, y, [
+            (HardwareButtonsConstants.KEY1, self.hw_button1),
+            (HardwareButtonsConstants.KEY2, self.hw_button2),
+            (HardwareButtonsConstants.KEY3, self.hw_button3),
+        ])
+        if key:
+            return key
+        with self.renderer.lock:
+            if self.select_key(x, y):
+                return HardwareButtonsConstants.KEY_PRESS
+
+
     def _run(self):
         cursor_position = len(self.passphrase)
         cur_keyboard = self.keyboard_abc
@@ -881,6 +936,7 @@ class SeedAddPassphraseScreen(BaseTopNavScreen):
 
         # Start the interactive update loop
         while True:
+            self.keyboard = cur_keyboard  # for tap() and hover()
             input = self.hw_inputs.wait_for(HardwareButtonsConstants.ALL_KEYS)
 
             keyboard_swap = False
@@ -1328,6 +1384,17 @@ class SeedTranscribeSeedQRZoomedInScreen(BaseScreen):
             self.qr_image.crop((self.cur_pixel_x, self.cur_pixel_y, self.cur_pixel_x + self.canvas_width, self.cur_pixel_y + self.canvas_height)),
             alpha_overlay=Image.alpha_composite(self.zone_mask, zone_labels)
         )
+
+
+    def tap(self, x, y):
+        # Toward an edge pans that way; the middle exits
+        x -= self.canvas_width // 2
+        y -= self.canvas_height // 2
+        if max(abs(x), abs(y)) < self.canvas_width // 6:
+            return HardwareButtonsConstants.KEY_PRESS
+        if abs(x) > abs(y):
+            return HardwareButtonsConstants.KEY_RIGHT if x > 0 else HardwareButtonsConstants.KEY_LEFT
+        return HardwareButtonsConstants.KEY_DOWN if y > 0 else HardwareButtonsConstants.KEY_UP
 
 
     def _run(self):

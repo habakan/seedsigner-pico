@@ -7,6 +7,10 @@
 #include "camera.h"
 #include "hardware/watchdog.h"
 
+#ifndef CAMERA_MODEL
+#define CAMERA_MODEL camera_ov7670
+#define CAMERA_PID_REG 0x0a
+#endif
 #define FRAME_SIZE ((size_t)CAMERA_W * CAMERA_H)
 /* Without an FPU a frame that nearly reads takes seconds at the library's full budget; 15 keeps the
  * worst frame near 2.3 s, as bitwasm-signer-pico has it */
@@ -77,8 +81,8 @@ static MP_DEFINE_CONST_FUN_OBJ_0(camera_close_obj, camera_close);
 /* probe(): the sensor's product ID over SCCB, or None when nothing answers */
 static mp_obj_t camera_probe(void) {
     uint8_t pid;
-    camera_bus_init(&camera_ov7670);
-    return camera_read_reg(0x0a, &pid) ? mp_obj_new_int(pid) : mp_const_none;
+    camera_bus_init(&CAMERA_MODEL);
+    return camera_read_reg(CAMERA_PID_REG, &pid) ? mp_obj_new_int(pid) : mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_0(camera_probe_obj, camera_probe);
 
@@ -93,8 +97,8 @@ static void capture(void) {
     need_open();
     if (!camera_up) {
         /* XCLK and SCCB first: an I2C block still in reset faults the CPU on its first write */
-        camera_bus_init(&camera_ov7670);
-        if (!camera_init(&camera_ov7670)) mp_raise_OSError(MP_ENODEV);
+        camera_bus_init(&CAMERA_MODEL);
+        if (!camera_init(&CAMERA_MODEL)) mp_raise_OSError(MP_ENODEV);
         camera_up = true;
     }
     if (!camera_capture(memory, 1000)) mp_raise_OSError(MP_ETIMEDOUT);
