@@ -487,6 +487,7 @@ static const mp_rom_map_elem_t globals[] = {
     { MP_ROM_QSTR(MP_QSTR_signer_word_letters), MP_ROM_PTR(&w_signer_word_letters_obj) },
     { MP_ROM_QSTR(MP_QSTR_signer_word_matches), MP_ROM_PTR(&w_signer_word_matches_obj) },
     { MP_ROM_QSTR(MP_QSTR_signer_final_words), MP_ROM_PTR(&w_signer_final_words_obj) },
+    { MP_ROM_QSTR(MP_QSTR_WALLY), MP_ROM_INT(SIGNER_WALLY) },
 };
 static MP_DEFINE_CONST_DICT(globals_dict, globals);
 

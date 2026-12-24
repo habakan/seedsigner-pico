@@ -70,7 +70,7 @@ WAMR's 160 KB pool peaks at 157 KB on that PSBT, so larger ones or UR assembly m
 
 ```sh
 git submodule update --init pico/third_party/micropython-pil   # the PIL and _gfx, once
-make -C pico rp2 BITWASM_SIGNER=<bitwasm-signer> PICO_TOOLCHAIN_PATH=<Arm GCC>   # ARCH=riscv: a RISC-V GCC
+make -C pico rp2 BITWASM_SIGNER=<bitwasm-signer> WALLY_ROOT=<libwally-core> PICO_TOOLCHAIN_PATH=<Arm GCC>   # ARCH=riscv: a RISC-V GCC
 make -C pico device-install PORT=/dev/cu.usbmodem...    # main.py, once
 make -C pico mpy && make -C pico device-smoke PORT=...  # or run a script with the modules mounted
 ```
@@ -359,7 +359,7 @@ is 64-bit and given a 1 MB heap, so memory is measured on the device only.
 
 ```sh
 tools/pico/libiwasm.sh                                     # WAMR for the unix port, once
-make -C pico sim BITWASM_SIGNER=<bitwasm-signer>
+make -C pico sim BITWASM_SIGNER=<bitwasm-signer> WALLY_ROOT=<libwally-core>
 .venv/bin/python pico/tests/psbt_cases.py build/pico/cases.json
 BITWASM_SIGNER_LIBIWASM=build/wamr/libiwasm.so .venv/bin/python pico/tests/psbt_flow.py sim build/pico/cases.json
 ```

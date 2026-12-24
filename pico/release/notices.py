@@ -1,6 +1,6 @@
 """THIRD-PARTY-NOTICES.txt for the release firmware: each component linked or frozen into it, with its license.
 
-    .venv/bin/python pico/release/notices.py MICROPYTHON_DIR BITWASM_SIGNER_DIR > THIRD-PARTY-NOTICES.txt
+    .venv/bin/python pico/release/notices.py MICROPYTHON_DIR BITWASM_SIGNER_DIR LIBWALLY_DIR > THIRD-PARTY-NOTICES.txt
 
 Run from the repository root. A component added to the firmware is added here too.
 """
@@ -10,7 +10,7 @@ import sys
 
 import urtypes
 
-MPY, BWS = sys.argv[1], sys.argv[2]
+MPY, BWS, WALLY = sys.argv[1:4]
 LIC = "pico/release/licenses/"
 
 
@@ -37,7 +37,8 @@ COMPONENTS = [
     ("FatFs (MicroPython's ooFatFs)", "BSD-1-Clause", header(f"{MPY}/lib/oofatfs/ff.c", 23)),
     ("Mbed TLS", "Apache-2.0", read(f"{MPY}/lib/mbedtls/LICENSE")),
     ("bitwasm-signer: the signer, parser-no-ur.wasm, the Python host and the QR reader", "MIT", read(f"{BWS}/LICENSE")),
-    ("libsecp256k1", "MIT", read(f"{BWS}/third_party/secp256k1/COPYING")),
+    ("libwally-core", "MIT, with BSD-MIT and CC0 parts", read(f"{WALLY}/LICENSE")),
+    ("libsecp256k1 (secp256k1-zkp, as libwally-core carries it)", "MIT", read(f"{WALLY}/src/secp256k1/COPYING")),
     ("WebAssembly Micro Runtime (WAMR)", "Apache-2.0 WITH LLVM-exception", read(f"{BWS}/third_party/wasm-micro-runtime/LICENSE")),
     ("micropython-pil", "MIT", read("pico/third_party/micropython-pil/LICENSE")),
     ("QR Code generator library (C), in micropython-pil", "MIT", header("pico/third_party/micropython-pil/cmod/gfx/qrcodegen.c", 22)),

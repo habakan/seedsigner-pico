@@ -125,14 +125,19 @@ make -C build/micropython/mpy-cross
 git clone https://github.com/habakan/bitwasm-signer ../bitwasm-signer
 (cd ../bitwasm-signer && git checkout --detach 5cd14a1 && make deps wamr-deps)
 
+# libwally-core at the commit this build links, with its secp256k1; not needed with SIGNER=bitwasm
+git clone https://github.com/ElementsProject/libwally-core ../libwally-core
+(cd ../libwally-core && git checkout --detach d37ad98f && git submodule update --init src/secp256k1)
+
 # Arm GNU Toolchain 14.2.Rel1 (arm-none-eabi), unpacked to ../arm-toolchain
 # https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads
 PICO_TOOLCHAIN_PATH=$PWD/../arm-toolchain make -C build/micropython/ports/rp2 BOARD=RPI_PICO2 submodules
-make -C pico rp2 BITWASM_SIGNER=$PWD/../bitwasm-signer PICO_TOOLCHAIN_PATH=$PWD/../arm-toolchain
+make -C pico rp2 BITWASM_SIGNER=$PWD/../bitwasm-signer WALLY_ROOT=$PWD/../libwally-core \
+  PICO_TOOLCHAIN_PATH=$PWD/../arm-toolchain
 # or the RISC-V cores: ARCH=riscv with riscv-toolchain-16 from pico-sdk-tools v2.3.1-0
 ```
 
-Both paths have to be absolute. Keep the checkout's path short, too: MicroPython keeps each frozen module's
+These paths have to be absolute. Keep the checkout's path short, too: MicroPython keeps each frozen module's
 output path as a name of at most 255 bytes, and a deep directory fails with `name too long`.
 
 To flash, hold BOOTSEL while plugging the Pico in and copy
@@ -146,6 +151,24 @@ PATH=$PWD/.venv/bin:$PATH make -C pico device-install PORT=/dev/cu.usbmodem...  
 After a reset the screen shows SeedSigner's main menu. If it stays blank, `mpremote connect <port> repl` and
 `import selftest` check the seed and PSBT code without the screen.
 
+### libwally, or bitwasm-signer's own code
+
+`SIGNER` picks whose code does the key work, for every target here:
+
+| | `SIGNER=wally` (default) | `SIGNER=bitwasm` |
+|---|---|---|
+| Hashes, PBKDF2, BIP32, BIP85, base58, bech32, sighashes | libwally-core | bitwasm-signer |
+| libsecp256k1 | libwally-core's (secp256k1-zkp) | bitcoin-core's |
+| Seed from 12 words / `selftest`'s PSBT, on the board below | 1.7 s / 0.7 s | 0.6 s / 0.5 s |
+| Output directory | `build-RPI_PICO2` | `build-RPI_PICO2-bitwasm` |
+
+libwally takes 48 KB more flash and 2.7 KB more RAM. The rest is the same code in both: which inputs to sign and
+which outputs are change (bitwasm-signer's `core.c`, which calls libsecp256k1 itself to sign), the PSBT parser
+(bitwasm-signer's, in WebAssembly, away from the keys), mnemonics, SeedQR, dice, Electrum's seed version, descriptors
+and CBOR. `_bitwasm.WALLY` at the REPL is 1 or 0. `make -C pico check-signers` (same arguments, and
+`BITWASM_SIGNER_LIBIWASM` as for pytest) builds both for the computer and fails on any difference between them,
+signatures included.
+
 ### On Waveshare's RP2350-Touch-LCD-2-C
 
 An experimental build for a board that needs no assembly: an RP2350A, a 240x320 touch screen and an OV5640 camera,
@@ -154,7 +177,7 @@ buttons, menus and keyboards take taps, KEY1 to KEY3's among them. The 80 rows b
 down, right, and press.
 
 ```sh
-make -C pico rp2 CARRIER=waveshare_touch_lcd_2 BITWASM_SIGNER=... PICO_TOOLCHAIN_PATH=...
+make -C pico rp2 CARRIER=waveshare_touch_lcd_2 BITWASM_SIGNER=... WALLY_ROOT=... PICO_TOOLCHAIN_PATH=...
 ```
 
 The firmware is `build/micropython/ports/rp2/build-waveshare_touch_lcd_2/firmware.uf2`; flash it and install `main.py`

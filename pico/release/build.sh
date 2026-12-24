@@ -16,10 +16,13 @@ make -s -C build/micropython/mpy-cross
 # bitwasm-signer at the commit pico/README.md pins
 git clone -q https://github.com/habakan/bitwasm-signer ../bitwasm-signer
 (cd ../bitwasm-signer && git checkout -q --detach 5cd14a1e166045a037c5585f5f24b813c6695e48 && make deps wamr-deps > /dev/null)
+# libwally-core at the commit pico/README.md pins
+git clone -q https://github.com/ElementsProject/libwally-core ../libwally-core
+(cd ../libwally-core && git checkout -q --detach d37ad98f717f61890c728c2f7f403577f1d53346 && git submodule update -q --init src/secp256k1)
 export PICO_TOOLCHAIN_PATH=/opt/arm-toolchain
 make -s -C build/micropython/ports/rp2 BOARD=RPI_PICO2 submodules > /dev/null
-make -C pico rp2-release BITWASM_SIGNER=$PWD/../bitwasm-signer > /out/build.log 2>&1
+make -C pico rp2-release BITWASM_SIGNER=$PWD/../bitwasm-signer WALLY_ROOT=$PWD/../libwally-core > /out/build.log 2>&1
 B=build/micropython/ports/rp2/build-SEEDSIGNER_PICO2
 cp $B/firmware.bin $B/firmware.elf $B/firmware.uf2 /out/
-.venv/bin/python pico/release/notices.py build/micropython ../bitwasm-signer > /out/THIRD-PARTY-NOTICES.txt
+.venv/bin/python pico/release/notices.py build/micropython ../bitwasm-signer ../libwally-core > /out/THIRD-PARTY-NOTICES.txt
 cd /out && sha256sum firmware.bin firmware.uf2 | tee SHA256SUMS
