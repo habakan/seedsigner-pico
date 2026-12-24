@@ -2,7 +2,7 @@
 # bitwasm-signer-pico's board_pins.h: the joystick and KEY1-3 where a Pi HAT has them
 from machine import Pin
 try:
-    import _touch  # a board with a touch pad for its buttons, whose pins are the LCD's and the camera's
+    import _touch  # a board with a touch screen for its buttons, whose pins are the LCD's and the camera's
 except ImportError:
     _touch = None
 
@@ -11,6 +11,7 @@ IN, OUT = 1, 0
 PUD_UP, PUD_DOWN, PUD_OFF = 22, 21, 20
 LOW, HIGH = 0, 1
 RPI_INFO = {"P1_REVISION": 3}
+HAS_TAPS = _touch is not None  # buttons.py asks for taps on the screen too
 
 BOARD_TO_GP = {
     31: 13,  # KEY_UP
@@ -50,7 +51,7 @@ def setup(channel, direction, pull_up_down=PUD_OFF, initial=None):
 # framebuffer, so a flow can be driven and watched from a computer. Off, a signer takes no USB input
 serial_keys = False
 SERIAL_KEYS = {"u": 31, "d": 35, "l": 29, "r": 37, "p": 33, "1": 40, "2": 38, "3": 36}
-_poll, _pressed, _until, _queue = None, None, 0, []
+_poll, _pressed, _until, _queue, _taps = None, None, 0, [], []
 # Only core0's main thread (ident 1 on the rp2 port) reads them: a toast's thread on core1 also reads the
 # buttons, and holds the screen's lock that a screenshot takes
 MAIN_IDENT = 1
@@ -81,6 +82,9 @@ def _serial(channel):
             print("<<FB")
             screenshot(lambda part: print(binascii.b2a_base64(part, newline=False).decode()))
             print("FB>>")
+        elif ch == "t":  # a tap: x and y, three digits each
+            at = sys.stdin.read(6)
+            _taps.append((int(at[:3]), int(at[3:])))
         elif ch in SERIAL_KEYS:
             _queue.append(SERIAL_KEYS[ch])
     now = time.ticks_ms()
@@ -102,6 +106,20 @@ def input(channel):
     if _touch:
         return LOW if SERIAL_KEYS.get(chr(_touch.key())) == channel else HIGH
     return _pins[channel].value()
+
+
+def tap():
+    """The (x, y) of the next tap on the screen, or None."""
+    return _taps.pop(0) if _taps else _touch.tap()
+
+
+def drop_taps():
+    _taps.clear()
+    _touch.drop()
+
+
+def touched():
+    return _touch.down() is not None
 
 
 def output(channel, value):

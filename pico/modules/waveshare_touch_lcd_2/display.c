@@ -1,21 +1,32 @@
-/* The board's 240x320 ST7789 for _gfx, and its CST816D touch panel as SeedSigner's eight buttons: SeedSigner has
- * the top 240 rows, and the 80 below are a pad of keys, drawn once and read by _touch.key() */
+/* The board's 240x320 ST7789 for _gfx, and its CST816D touch panel: SeedSigner has the top 240 rows, whose taps
+ * _touch.tap() gives, and the 80 below are the joystick's keys, drawn once and read by _touch.key() */
 #include "display.h"
 #include "board_pins.h"
 #include "hardware/gpio.h"
 #include "hardware/i2c.h"
 #include "hardware/spi.h"
+#include "hardware/sync.h"
 #include "pico/time.h"
 #include "py/runtime.h"
 
 #define TOUCH_ADDR 0x15
-#define TOUCH_TIMEOUT_US 2000
+#define TOUCH_TIMEOUT_US 1000
+#define TOUCH_POLL_MS 10
+#define TOUCH_LIFT_MS 40 /* a held finger can drop out of the reports for less */
+#define TAPS 4
 #define PAD_Y 240
-#define KEY_W 60
-#define KEY_H 40
+#define PAD_H 80
 
-/* The pad, by the key SeedSigner's serial keys name (RPi/GPIO.py): press, up, KEY1, KEY2 / left, down, right, KEY3 */
-static const char pad[2][4] = {{'p', 'u', '1', '2'}, {'l', 'd', 'r', '3'}};
+/* The pad's keys, named as SeedSigner's serial keys are (RPi/GPIO.py) */
+static const struct { char name; uint8_t x, y, w, h; } pad[] = {
+    {'l', 0, 0, 44, 80}, {'u', 44, 0, 64, 40}, {'d', 44, 40, 64, 40}, {'r', 108, 0, 44, 80}, {'p', 152, 0, 88, 80}};
+
+/* The key at (x, y) of the pad: they cover all of it */
+static int pad_key(int x, int y) {
+    int i = 0;
+    while (x < pad[i].x || x >= pad[i].x + pad[i].w || y < pad[i].y || y >= pad[i].y + pad[i].h) i++;
+    return i;
+}
 
 static void send(bool data, const uint8_t *p, size_t n) {
     gpio_put(PIN_LCD_DC, data);
@@ -43,35 +54,66 @@ void gfx_display_write(const uint8_t *data, size_t n) {
 
 /* Whether the key's sign covers (x, y), taken from the key's centre */
 static bool sign(char k, int x, int y) {
-    static const uint8_t digits[3][7] = {{4, 12, 4, 4, 4, 4, 14}, {14, 17, 1, 2, 4, 8, 31}, {14, 17, 1, 6, 1, 17, 14}};
     int along = k == 'u' ? y : k == 'd' ? -y : k == 'l' ? x : -x, across = k == 'u' || k == 'd' ? x : y;
-    if (k == 'p') return x * x + y * y <= 81;
-    if (k >= '1' && k <= '3') {
-        int cx = (x + 30) / 3 - 7, cy = (y + 30) / 3 - 6; /* 5x7 dots of 3 pixels */
-        return cx >= 0 && cx < 5 && cy >= 0 && cy < 7 && digits[k - '1'][cy] >> (4 - cx) & 1;
-    }
+    if (k == 'p') return x * x + y * y <= 225;
     return along >= -9 && along <= 9 && 2 * (across < 0 ? -across : across) <= along + 9;
 }
 
 static void draw_pad(void) {
     uint8_t line[240 * 2];
-    gfx_display_window(0, PAD_Y, 240, PAD_Y + 2 * KEY_H);
-    for (int y = 0; y < 2 * KEY_H; y++) {
+    gfx_display_window(0, PAD_Y, 240, PAD_Y + PAD_H);
+    for (int y = 0; y < PAD_H; y++) {
         for (int x = 0; x < 240; x++) {
-            int kx = x % KEY_W, ky = y % KEY_H;
-            bool edge = kx < 2 || kx >= KEY_W - 2 || ky < 2 || ky >= KEY_H - 2;
-            uint16_t p = edge ? 0 : sign(pad[y / KEY_H][x / KEY_W], kx - KEY_W / 2, ky - KEY_H / 2) ? 0xfca0 : 0x2965;
+            int i = pad_key(x, y), kx = x - pad[i].x, ky = y - pad[i].y, w = pad[i].w, h = pad[i].h;
+            bool edge = kx < 2 || kx >= w - 2 || ky < 2 || ky >= h - 2;
+            uint16_t p = edge ? 0 : sign(pad[i].name, kx - w / 2, ky - h / 2) ? 0xfca0 : 0x2965;
             line[2 * x] = (uint8_t)(p >> 8), line[2 * x + 1] = (uint8_t)p;
         }
         gfx_display_write(line, sizeof line);
     }
 }
 
-static bool touch_up;
+/* Where the finger is, if there is one */
+static bool finger(int *x, int *y) {
+    uint8_t reg = 0x02, r[5];
+    if (i2c_write_timeout_us(i2c0, TOUCH_ADDR, &reg, 1, true, TOUCH_TIMEOUT_US) != 1 ||
+        i2c_read_timeout_us(i2c0, TOUCH_ADDR, r, sizeof r, false, TOUCH_TIMEOUT_US) != sizeof r || !r[0])
+        return false;
+    *x = (r[1] & 15) << 8 | r[2], *y = (r[3] & 15) << 8 | r[4];
+    return *x < 240 && *y < PAD_Y + PAD_H;
+}
+
+/* The touch now, or the last one, and the taps not yet taken: a tap is a touch that began and ended above the pad */
+static volatile struct {
+    bool down, on_pad, dropped;
+    int x, y;
+    uint32_t seen_ms, first, count;
+    int16_t taps[TAPS][2];
+} touch;
+
+/* On a timer, so that a tap during a slow redraw is not missed; nothing else uses i2c0 once it runs */
+static bool touch_poll(repeating_timer_t *t) {
+    (void)t;
+    uint32_t now = to_ms_since_boot(get_absolute_time());
+    int x, y;
+    if (finger(&x, &y)) {
+        if (!touch.down) touch.down = true, touch.dropped = false, touch.on_pad = y >= PAD_Y;
+        touch.x = x, touch.y = y, touch.seen_ms = now;
+    } else if (touch.down && now - touch.seen_ms >= TOUCH_LIFT_MS) {
+        touch.down = false;
+        if (!touch.on_pad && !touch.dropped && touch.y < PAD_Y && touch.count < TAPS) {
+            volatile int16_t *p = touch.taps[(touch.first + touch.count++) % TAPS];
+            p[0] = (int16_t)touch.x, p[1] = (int16_t)touch.y;
+        }
+    }
+    return true;
+}
 
 static void touch_init(void) {
+    static repeating_timer_t timer;
     /* No sleep between touches, and reports of where the finger is */
     static const uint8_t setup[][2] = {{0xfe, 1}, {0xfa, 0x41}, {0xed, 1}, {0xee, 1}};
+    cancel_repeating_timer(&timer); /* a soft reset comes here again */
     i2c_init(i2c0, 400 * 1000);
     gpio_set_function(PIN_TOUCH_SDA, GPIO_FUNC_I2C);
     gpio_set_function(PIN_TOUCH_SCL, GPIO_FUNC_I2C);
@@ -79,7 +121,7 @@ static void touch_init(void) {
     gpio_pull_up(PIN_TOUCH_SCL);
     for (size_t i = 0; i < sizeof setup / sizeof setup[0]; i++)
         i2c_write_timeout_us(i2c0, TOUCH_ADDR, setup[i], 2, false, TOUCH_TIMEOUT_US);
-    touch_up = true;
+    add_repeating_timer_ms(-TOUCH_POLL_MS, touch_poll, NULL, &timer);
 }
 
 void gfx_display_init(void) {
@@ -114,47 +156,50 @@ void gfx_display_init(void) {
     touch_init();
 }
 
-/* Where the finger is, if there is one */
-static bool finger(int *x, int *y) {
-    uint8_t reg = 0x02, r[5];
-    if (!touch_up || i2c_write_timeout_us(i2c0, TOUCH_ADDR, &reg, 1, true, TOUCH_TIMEOUT_US) != 1 ||
-        i2c_read_timeout_us(i2c0, TOUCH_ADDR, r, sizeof r, false, TOUCH_TIMEOUT_US) != sizeof r || !r[0])
-        return false;
-    *x = (r[1] & 15) << 8 | r[2], *y = (r[3] & 15) << 8 | r[4];
-    return true;
-}
-
-/* raw(): the finger's (x, y), or None, to check the panel */
-static mp_obj_t touch_raw(void) {
-    int x, y;
-    if (!finger(&x, &y)) return mp_const_none;
+static mp_obj_t point(int x, int y) {
     mp_obj_t t[2] = {MP_OBJ_NEW_SMALL_INT(x), MP_OBJ_NEW_SMALL_INT(y)};
     return mp_obj_new_tuple(2, t);
 }
-static MP_DEFINE_CONST_FUN_OBJ_0(touch_raw_obj, touch_raw);
 
-/* key(): the pad's key under the finger as its character's code, or 0. Read at most every 5 ms, as SeedSigner asks
- * for its eight buttons one by one; a held finger can drop out for a moment, so a key lasts 40 ms past it */
+/* down(): the finger's (x, y), or None */
+static mp_obj_t touch_down(void) {
+    return touch.down ? point(touch.x, touch.y) : mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_0(touch_down_obj, touch_down);
+
+/* key(): the pad's key under the finger as its character's code, or 0 */
 static mp_obj_t touch_key(void) {
-    static uint32_t read_ms, seen_ms;
-    static char key;
-    uint32_t now = to_ms_since_boot(get_absolute_time());
-    int x, y;
-    if (now - read_ms >= 5) {
-        read_ms = now;
-        if (finger(&x, &y)) {
-            key = y >= PAD_Y && y < PAD_Y + 2 * KEY_H && x < 240 ? pad[(y - PAD_Y) / KEY_H][x / KEY_W] : 0;
-            seen_ms = now;
-        } else if (now - seen_ms >= 40) key = 0;
-    }
-    return MP_OBJ_NEW_SMALL_INT(key);
+    int y = touch.y - PAD_Y;
+    return MP_OBJ_NEW_SMALL_INT(touch.down && touch.on_pad && y >= 0 ? pad[pad_key(touch.x, y)].name : 0);
 }
 static MP_DEFINE_CONST_FUN_OBJ_0(touch_key_obj, touch_key);
 
+/* tap(): the (x, y) of the oldest tap not yet taken, or None */
+static mp_obj_t touch_tap(void) {
+    uint32_t irq = save_and_disable_interrupts();
+    bool any = touch.count;
+    int x = touch.taps[touch.first][0], y = touch.taps[touch.first][1];
+    if (any) touch.first = (touch.first + 1) % TAPS, touch.count--;
+    restore_interrupts(irq);
+    return any ? point(x, y) : mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_0(touch_tap_obj, touch_tap);
+
+/* drop(): forgets the taps so far and the touch under way, which were meant for the screen before */
+static mp_obj_t touch_drop(void) {
+    uint32_t irq = save_and_disable_interrupts();
+    touch.count = 0, touch.dropped = true;
+    restore_interrupts(irq);
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_0(touch_drop_obj, touch_drop);
+
 static const mp_rom_map_elem_t globals[] = {
     { MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR__touch) },
-    { MP_ROM_QSTR(MP_QSTR_raw), MP_ROM_PTR(&touch_raw_obj) },
+    { MP_ROM_QSTR(MP_QSTR_down), MP_ROM_PTR(&touch_down_obj) },
     { MP_ROM_QSTR(MP_QSTR_key), MP_ROM_PTR(&touch_key_obj) },
+    { MP_ROM_QSTR(MP_QSTR_tap), MP_ROM_PTR(&touch_tap_obj) },
+    { MP_ROM_QSTR(MP_QSTR_drop), MP_ROM_PTR(&touch_drop_obj) },
 };
 static MP_DEFINE_CONST_DICT(globals_dict, globals);
 

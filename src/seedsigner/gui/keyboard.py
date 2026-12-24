@@ -3,7 +3,7 @@ from PIL import Image, ImageDraw, ImageFont
 from typing import Tuple
 from gettext import gettext as _
 
-from seedsigner.gui.components import Fonts, GUIConstants, SeedSignerIconConstants
+from seedsigner.gui.components import Fonts, GUIConstants, SeedSignerIconConstants, nearest
 from seedsigner.hardware.buttons import HardwareButtonsConstants
 
 
@@ -497,6 +497,26 @@ class Keyboard:
         key.render_key()
 
         return key.code
+
+
+    def select_at(self, x, y):
+        """
+            Selects the active key at, or closest to, a tap at (x, y) and returns it, or
+            None if there is none near. Does NOT call self.renderer.show_image.
+        """
+        key = nearest(x, y, [
+            (key, key.screen_x, key.screen_y, self.key_width * key.size, self.key_height)
+            for row_keys in self.keys for key in row_keys if key.is_active
+        ], reach=12)
+        if key:
+            selected = self.get_selected_key()
+            selected.is_selected = False
+            selected.render_key()
+            self.selected_key["x"] = key.index_x
+            self.selected_key["y"] = key.index_y
+            key.is_selected = True
+            key.render_key()
+        return key
 
 
     def set_selected_key(self, selected_letter):

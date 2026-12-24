@@ -1778,6 +1778,27 @@ class TopNav(BaseComponent):
 
 
 
+def nearest(x, y, parts, reach=6):
+    """
+        The part a tap at (x, y) is on, or the closest within `reach` pixels, or None.
+        Each of `parts` is (part, left, top, width, height).
+    """
+    found = None
+    for part, left, top, width, height in parts:
+        distance = max(left - x, x - left - width, top - y, y - top - height, 0)
+        if distance <= reach:
+            found = part
+            reach = distance - 1
+    return found
+
+
+
+def nearest_button(x, y, buttons):
+    """ The result of the button a tap is on, or None. Each of `buttons` is (result, Button) """
+    return nearest(x, y, [(result, b.screen_x, b.screen_y - b.scroll_y, b.width, b.height) for result, b in buttons])
+
+
+
 def linear_interp(a, b, t):
     return (
         int((1.0 - t)*a[0] + t*b[0]),

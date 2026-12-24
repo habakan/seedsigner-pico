@@ -149,8 +149,9 @@ After a reset the screen shows SeedSigner's main menu. If it stays blank, `mprem
 ### On Waveshare's RP2350-Touch-LCD-2-C
 
 An experimental build for a board that needs no assembly: an RP2350A, a 240x320 touch screen and an OV5640 camera,
-the hardware [Goldfish](https://github.com/getAlby/goldfish) runs on. SeedSigner has the top 240 rows, and the 80
-below are its buttons to touch: press, up, KEY1, KEY2 over left, down, right, KEY3.
+the hardware [Goldfish](https://github.com/getAlby/goldfish) runs on. SeedSigner has the top 240 rows, whose
+buttons, menus and keyboards take taps, KEY1 to KEY3's among them. The 80 rows below are the joystick: left, up over
+down, right, and press.
 
 ```sh
 make -C pico rp2 CARRIER=waveshare_touch_lcd_2 BITWASM_SIGNER=... PICO_TOOLCHAIN_PATH=...
