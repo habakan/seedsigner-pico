@@ -17,11 +17,16 @@
 /* The pad, by the key SeedSigner's serial keys name (RPi/GPIO.py): press, up, KEY1, KEY2 / left, down, right, KEY3 */
 static const char pad[2][4] = {{'p', 'u', '1', '2'}, {'l', 'd', 'r', '3'}};
 
+static void send(bool data, const uint8_t *p, size_t n) {
+    gpio_put(PIN_LCD_DC, data);
+    gpio_put(PIN_LCD_CS, 0);
+    spi_write_blocking(spi0, p, n);
+    gpio_put(PIN_LCD_CS, 1);
+}
+
 static void cmd(uint8_t c, const uint8_t *data, size_t n) {
-    gpio_put(PIN_LCD_DC, 0);
-    spi_write_blocking(spi0, &c, 1);
-    gpio_put(PIN_LCD_DC, 1);
-    if (n) spi_write_blocking(spi0, data, n);
+    send(false, &c, 1);
+    if (n) send(true, data, n);
 }
 
 void gfx_display_window(int x0, int y0, int x1, int y1) {
@@ -33,7 +38,7 @@ void gfx_display_window(int x0, int y0, int x1, int y1) {
 }
 
 void gfx_display_write(const uint8_t *data, size_t n) {
-    spi_write_blocking(spi0, data, n);
+    send(true, data, n);
 }
 
 /* Whether the key's sign covers (x, y), taken from the key's centre */
@@ -88,13 +93,14 @@ void gfx_display_init(void) {
     static const uint8_t out[] = {PIN_LCD_BL, PIN_LCD_DC, PIN_LCD_CS, PIN_LCD_RES};
     for (size_t i = 0; i < sizeof out; i++) {
         gpio_init(out[i]);
-        gpio_set_dir(out[i], GPIO_OUT); /* low: dark, selected for good, and in reset */
+        gpio_set_dir(out[i], GPIO_OUT); /* low: dark, and in reset */
     }
+    gpio_put(PIN_LCD_CS, 1);
     sleep_ms(100);
     gpio_put(PIN_LCD_RES, 1);
     sleep_ms(120);
     spi_init(spi0, 62500000);
-    spi_set_format(spi0, 8, SPI_CPOL_1, SPI_CPHA_1, SPI_MSB_FIRST);
+    spi_set_format(spi0, 8, SPI_CPOL_0, SPI_CPHA_0, SPI_MSB_FIRST);
     gpio_set_function(PIN_LCD_SCK, GPIO_FUNC_SPI);
     gpio_set_function(PIN_LCD_MOSI, GPIO_FUNC_SPI);
     cmd(0x11, NULL, 0);
