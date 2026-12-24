@@ -1,0 +1,12 @@
+--- a/ports/rp2/CMakeLists.txt
++++ b/ports/rp2/CMakeLists.txt
+@@ -673,7 +673,8 @@
+     target_compile_definitions(${MICROPY_TARGET} PRIVATE
+         PICO_RP2040_USB_DEVICE_ENUMERATION_FIX=1
+     )
+-elseif(PICO_RP2350)
++elseif(PICO_RP2350 AND NOT "$ENV{CARRIER}" STREQUAL "waveshare_touch_lcd_2")
++    # With this setup that board never came up from its 16 MB flash; the bootrom's own read mode works
+     target_compile_definitions(${MICROPY_TARGET} PRIVATE
+         PICO_EMBED_XIP_SETUP=1 # to put flash into continuous read mode
+     )

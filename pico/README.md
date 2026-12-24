@@ -146,6 +146,21 @@ PATH=$PWD/.venv/bin:$PATH make -C pico device-install PORT=/dev/cu.usbmodem...  
 After a reset the screen shows SeedSigner's main menu. If it stays blank, `mpremote connect <port> repl` and
 `import selftest` check the seed and PSBT code without the screen.
 
+### On Waveshare's RP2350-Touch-LCD-2-C
+
+An experimental build for a board that needs no assembly: an RP2350A, a 240x320 touch screen and an OV5640 camera,
+the hardware [Goldfish](https://github.com/getAlby/goldfish) runs on. SeedSigner has the top 240 rows, and the 80
+below are its buttons to touch: press, up, KEY1, KEY2 over left, down, right, KEY3.
+
+```sh
+make -C pico rp2 CARRIER=waveshare_touch_lcd_2 BITWASM_SIGNER=... PICO_TOOLCHAIN_PATH=...
+```
+
+The firmware is `build/micropython/ports/rp2/build-waveshare_touch_lcd_2/firmware.uf2`; flash it and install `main.py`
+as above. `rp2-release` does not build for this board yet.
+
+### Without USB, and signed
+
 `make -C pico rp2-release` (same arguments) builds the firmware with no USB at all: `boot.py` and `main.py`
 are frozen in (`pico/release`), so there is no REPL, raw REPL or file copy to run other code beside SeedSigner,
 and the Pico shows up on a computer only in BOOTSEL mode. It mounts no filesystem either, so settings go back

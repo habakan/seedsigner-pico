@@ -23,7 +23,8 @@ static bool sccb_write(uint8_t reg, uint8_t val) {
 }
 
 /* SCCB does not expect a repeated start, so the write is stopped before the read */
-bool camera_read_reg(uint8_t reg, uint8_t *val) {
+bool camera_read_reg(uint16_t reg16, uint8_t *val) {
+    uint8_t reg = (uint8_t)reg16;
     return i2c_write_blocking(SCCB, model->sccb_addr, &reg, 1, false) == 1 &&
            i2c_read_blocking(SCCB, model->sccb_addr, val, 1, false) == 1;
 }

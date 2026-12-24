@@ -1,6 +1,10 @@
 # RPi.GPIO as SeedSigner's buttons use it, on the Pico. The Pi's header pins (BOARD numbering) map to
 # bitwasm-signer-pico's board_pins.h: the joystick and KEY1-3 where a Pi HAT has them
 from machine import Pin
+try:
+    import _touch  # a board with a touch pad for its buttons, whose pins are the LCD's and the camera's
+except ImportError:
+    _touch = None
 
 BOARD, BCM = 10, 11
 IN, OUT = 1, 0
@@ -32,6 +36,8 @@ def setwarnings(flag):
 
 
 def setup(channel, direction, pull_up_down=PUD_OFF, initial=None):
+    if _touch:
+        return
     gp = BOARD_TO_GP[channel]
     if direction == IN:
         pull = Pin.PULL_UP if pull_up_down == PUD_UP else Pin.PULL_DOWN if pull_up_down == PUD_DOWN else None
@@ -93,6 +99,8 @@ def _serial(channel):
 def input(channel):
     if serial_keys and _serial(channel):
         return LOW
+    if _touch:
+        return LOW if SERIAL_KEYS.get(chr(_touch.key())) == channel else HIGH
     return _pins[channel].value()
 
 

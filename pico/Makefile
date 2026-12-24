@@ -9,6 +9,8 @@ OUT := ../build/pico
 # arm for the Cortex-M33 cores, which secure boot needs (build-RPI_PICO2), or riscv for the Hazard3 cores
 # (build-RPI_PICO2-RISCV); PICO_TOOLCHAIN_PATH is a GCC for that architecture
 ARCH ?= arm
+# The board: pico-lcd-cam-carrier Rev E by default, or waveshare_touch_lcd_2 (modules/), which builds beside it
+CARRIER ?=
 # The date MicroPython builds in, from the last commit, so a release builds to the same bytes on any day
 SOURCE_DATE_EPOCH ?= $(shell git log -1 --format=%ct)
 # UI languages frozen in besides English: by default those OpenSans covers. A CJK language brings a Noto font
@@ -76,8 +78,8 @@ patch:
 
 rp2: py patch
 	@test -n "$(BITWASM_SIGNER)" || { echo "set BITWASM_SIGNER to a bitwasm-signer checkout at the pinned commit"; exit 1; }
-	BITWASM_SIGNER=$(abspath $(BITWASM_SIGNER)) WAMR_ROOT=$(abspath $(WAMR_ROOT)) \
-	  CMAKE_ARGS=-DMICROPY_HW_FLASH_STORAGE_BYTES=1048576 $(MAKE) -C $(MPY_DIR)/ports/rp2 -j8 BOARD=RPI_PICO2 $(if $(filter riscv,$(ARCH)),BOARD_VARIANT=RISCV) \
+	CARRIER=$(CARRIER) BITWASM_SIGNER=$(abspath $(BITWASM_SIGNER)) WAMR_ROOT=$(abspath $(WAMR_ROOT)) \
+	  CMAKE_ARGS=-DMICROPY_HW_FLASH_STORAGE_BYTES=1048576 $(MAKE) -C $(MPY_DIR)/ports/rp2 -j8 BOARD=RPI_PICO2 $(if $(filter riscv,$(ARCH)),BOARD_VARIANT=RISCV) $(if $(CARRIER),BUILD=build-$(CARRIER)) \
 	  USER_C_MODULES=$(abspath modules/micropython.cmake) FROZEN_MANIFEST=$(abspath manifest.py)
 .PHONY: rp2
 

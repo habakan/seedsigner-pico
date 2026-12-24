@@ -1,7 +1,14 @@
 # The DVP camera driver and the Rust QR reader from bitwasm-signer-pico (see ORIGIN), for the rp2 port
 set(CAMERA_DIR ${CMAKE_CURRENT_LIST_DIR})
-add_library(pico_camera STATIC ${CAMERA_DIR}/camera.c ${CAMERA_DIR}/camera_ov7670.c)
-pico_generate_pio_header(pico_camera ${CAMERA_DIR}/camera.pio)
+if(CARRIER STREQUAL "waveshare_touch_lcd_2")
+  add_library(pico_camera STATIC ${CARRIER_DIR}/camera_ov5640.c)
+  pico_generate_pio_header(pico_camera ${CARRIER_DIR}/camera.pio)
+  target_link_libraries(pico_camera PUBLIC hardware_pwm)
+  target_compile_definitions(pico_camera INTERFACE CAMERA_MODEL=camera_ov5640 CAMERA_PID_REG=0x300a)
+else()
+  add_library(pico_camera STATIC ${CAMERA_DIR}/camera.c ${CAMERA_DIR}/camera_ov7670.c)
+  pico_generate_pio_header(pico_camera ${CAMERA_DIR}/camera.pio)
+endif()
 target_include_directories(pico_camera PUBLIC ${CAMERA_DIR})
 target_link_libraries(pico_camera PUBLIC pico_stdlib hardware_pio hardware_dma hardware_i2c hardware_clocks)
 
