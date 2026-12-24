@@ -51,7 +51,7 @@ def setup(channel, direction, pull_up_down=PUD_OFF, initial=None):
 # framebuffer, so a flow can be driven and watched from a computer. Off, a signer takes no USB input
 serial_keys = False
 SERIAL_KEYS = {"u": 31, "d": 35, "l": 29, "r": 37, "p": 33, "1": 40, "2": 38, "3": 36}
-_poll, _pressed, _until, _queue, _taps = None, None, 0, [], []
+_poll, _pressed, _until, _queue, _taps, _hover = None, None, 0, [], [], None
 # Only core0's main thread (ident 1 on the rp2 port) reads them: a toast's thread on core1 also reads the
 # buttons, and holds the screen's lock that a screenshot takes
 MAIN_IDENT = 1
@@ -59,7 +59,7 @@ MAIN_IDENT = 1
 
 def _serial(channel):
     """True once for each key typed over USB serial, the first time a screen reads `channel`."""
-    global _poll, _pressed, _until
+    global _poll, _pressed, _until, _hover
     import _thread, sys, time
     if _thread.get_ident() != MAIN_IDENT:
         return _pressed == channel
@@ -82,9 +82,12 @@ def _serial(channel):
             print("<<FB")
             screenshot(lambda part: print(binascii.b2a_base64(part, newline=False).decode()))
             print("FB>>")
-        elif ch == "t":  # a tap: x and y, three digits each
+        elif ch in "th":  # a tap, or a finger held down: x and y, three digits each
             at = sys.stdin.read(6)
-            _taps.append((int(at[:3]), int(at[3:])))
+            at = int(at[:3]), int(at[3:])
+            _hover = at if ch == "h" else None
+            if ch == "t":
+                _taps.append(at)
         elif ch in SERIAL_KEYS:
             _queue.append(SERIAL_KEYS[ch])
     now = time.ticks_ms()
@@ -111,6 +114,11 @@ def input(channel):
 def tap():
     """The (x, y) of the next tap on the screen, or None."""
     return _taps.pop(0) if _taps else _touch.tap()
+
+
+def hover():
+    """The (x, y) of a finger that has not lifted yet, or None."""
+    return _hover or _touch.hover()
 
 
 def drop_taps():

@@ -167,6 +167,13 @@ static mp_obj_t touch_down(void) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_0(touch_down_obj, touch_down);
 
+/* hover(): where the finger is, if lifting it there would be a tap, or None */
+static mp_obj_t touch_hover(void) {
+    bool any = touch.down && !touch.on_pad && !touch.dropped && touch.y < PAD_Y;
+    return any ? point(touch.x, touch.y) : mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_0(touch_hover_obj, touch_hover);
+
 /* key(): the pad's key under the finger as its character's code, or 0 */
 static mp_obj_t touch_key(void) {
     int y = touch.y - PAD_Y;
@@ -197,6 +204,7 @@ static MP_DEFINE_CONST_FUN_OBJ_0(touch_drop_obj, touch_drop);
 static const mp_rom_map_elem_t globals[] = {
     { MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR__touch) },
     { MP_ROM_QSTR(MP_QSTR_down), MP_ROM_PTR(&touch_down_obj) },
+    { MP_ROM_QSTR(MP_QSTR_hover), MP_ROM_PTR(&touch_hover_obj) },
     { MP_ROM_QSTR(MP_QSTR_key), MP_ROM_PTR(&touch_key_obj) },
     { MP_ROM_QSTR(MP_QSTR_tap), MP_ROM_PTR(&touch_tap_obj) },
     { MP_ROM_QSTR(MP_QSTR_drop), MP_ROM_PTR(&touch_drop_obj) },

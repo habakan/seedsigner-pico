@@ -62,7 +62,7 @@ class BaseScreen(BaseComponent):
             with self.renderer.lock:
                 self._render()
                 self.renderer.show_image()
-            self.hw_inputs.watch_taps(self.tap)
+            self.hw_inputs.watch_taps(self.tap, self.hover)
 
             for t in self.get_threads():
                 if not t.is_alive():
@@ -109,6 +109,14 @@ class BaseScreen(BaseComponent):
             acts on it, or None. Called from hw_inputs while _run() waits for input.
         """
         return HardwareButtonsConstants.KEY_PRESS
+
+
+    def hover(self, at):
+        """
+            Touch screens only: follows a finger held at `at`, (x, y), or None once it
+            has gone without a tap.
+        """
+        pass
 
 
     def _run_callback(self):
@@ -235,11 +243,55 @@ class BaseTopNavScreen(BaseScreen):
             show_power_button=self.show_power_button,
         )
         self.is_input_in_top_nav = False
+        self.keyboard = None     # the Keyboard on screen, if any
+        self.hovered_key = None  # its Key under a finger not yet lifted
 
         self.components.append(self.top_nav)
 
 
+    def hover(self, at):
+        if not self.keyboard or (at is None and not self.hovered_key):
+            return
+        with self.renderer.lock:
+            key = self.select_key(*at) if at else None
+            if key is self.hovered_key:
+                return
+            self.clear_hover()
+            if key:
+                # The finger hides the key: show it large, over the title
+                self.hovered_key = key
+                x = self.canvas_width // 2
+                self.image_draw.rectangle((0, 0, self.canvas_width, self.top_nav.height - 1), fill=GUIConstants.BACKGROUND_COLOR)
+                self.image_draw.rounded_rectangle((x - 40, 2, x + 40, self.top_nav.height - 4), fill=GUIConstants.ACCENT_COLOR, radius=8)
+                self.image_draw.text(
+                    (x, self.top_nav.height - 14), key.letter, fill=GUIConstants.BUTTON_SELECTED_FONT_COLOR,
+                    font=self.keyboard.icon_key_font if key.font_is_icon else self.keyboard.font, anchor="ms"
+                )
+            self.renderer.show_image()
+
+
+    def clear_hover(self):
+        if self.hovered_key:
+            self.hovered_key = None
+            self.image_draw.rectangle((0, 0, self.canvas_width, self.top_nav.height - 1), fill=GUIConstants.BACKGROUND_COLOR)
+            self.top_nav.render()
+
+
+    def select_key(self, x, y):
+        """ Selects the key of self.keyboard at (x, y), as KEY_PRESS would then enter it, and returns it """
+        key = self.keyboard.select_at(x, y)
+        if key and self.top_nav.is_selected:
+            self.select_top_nav(False)
+        return key
+
+
     def tap(self, x, y):
+        if self.hovered_key:
+            # What was shown is what is entered, wherever the finger slipped to as it lifted
+            with self.renderer.lock:
+                self.clear_hover()
+            return HardwareButtonsConstants.KEY_PRESS
+
         is_back = self.top_nav.show_back_button and x < 64
         is_power = self.top_nav.show_power_button and x >= self.canvas_width - 64
         if y < self.top_nav.height and (is_back or is_power):
@@ -1277,8 +1329,7 @@ class KeyboardScreen(BaseTopNavScreen):
         if self.show_save_button and nearest_button(x, y, [(True, self.save_button)]):
             return HardwareButtonsConstants.KEY3
         with self.renderer.lock:
-            if self.keyboard.select_at(x, y):
-                self.select_top_nav(False)
+            if self.select_key(x, y):
                 return HardwareButtonsConstants.KEY_PRESS
 
 

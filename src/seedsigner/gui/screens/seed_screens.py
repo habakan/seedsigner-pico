@@ -135,7 +135,7 @@ class SeedMnemonicEntryScreen(BaseTopNavScreen):
     def tap(self, x, y):
         key = super().tap(x, y)
         if key:
-            self.is_input_in_top_nav = True
+            self.is_input_in_top_nav = self.top_nav.is_selected
             return key
 
         if self.possible_words and x >= self.matches_list_x:
@@ -161,12 +161,17 @@ class SeedMnemonicEntryScreen(BaseTopNavScreen):
             return None
 
         with self.renderer.lock:
-            if self.keyboard.select_at(x, y):
-                self.is_input_in_top_nav = False
-                self.select_top_nav(False)
-                # Clear the letter last hovered over, which _run() would lock in instead
-                self.letters = self.letters[:-1] + [" "]
+            if self.select_key(x, y):
                 return HardwareButtonsConstants.KEY_PRESS
+
+
+    def select_key(self, x, y):
+        key = super().select_key(x, y)
+        if key:
+            self.is_input_in_top_nav = False
+            # Clear the letter the joystick was last on, which _run() would lock in instead
+            self.letters = self.letters[:-1] + [" "]
+        return key
 
 
     def calc_possible_alphabet(self, new_letter = False):
@@ -919,8 +924,7 @@ class SeedAddPassphraseScreen(BaseTopNavScreen):
         if key:
             return key
         with self.renderer.lock:
-            if self.cur_keyboard.select_at(x, y):
-                self.select_top_nav(False)
+            if self.select_key(x, y):
                 return HardwareButtonsConstants.KEY_PRESS
 
 
@@ -932,7 +936,7 @@ class SeedAddPassphraseScreen(BaseTopNavScreen):
 
         # Start the interactive update loop
         while True:
-            self.cur_keyboard = cur_keyboard  # for tap()
+            self.keyboard = cur_keyboard  # for tap() and hover()
             input = self.hw_inputs.wait_for(HardwareButtonsConstants.ALL_KEYS)
 
             keyboard_swap = False

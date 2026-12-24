@@ -57,6 +57,7 @@ class HardwareButtons(Singleton):
             cls._instance.GPIO = GPIO
             cls._instance.override_ind = False
             cls._instance.on_tap = None    # the current Screen's tap(x, y)
+            cls._instance.on_hover = None  # and its hover(x, y)
             cls._instance.tapped_key = None
 
             # Track state over time so we can apply input delays/ignores as needed
@@ -97,16 +98,21 @@ class HardwareButtons(Singleton):
                 # Freeze any further processing for a moment to avoid having the wakeup
                 #   input register in the resumed UI.
                 time.sleep(self.next_repeat_threshold / 1000.0)
-                self.watch_taps(self.on_tap)
+                self.watch_taps(self.on_tap, self.on_hover)
 
                 # Resume from a fresh loop
                 continue
 
+            # Read before the tap, so that a finger just lifted is seen as a tap first
+            hover = GPIO.hover() if HAS_TAPS else None
             if self.is_tapped(keys):
                 self.cur_input = None  # a tap is never the repeat of a held key
                 self.update_last_input_time()
                 key, self.tapped_key = self.tapped_key, None
                 return key
+
+            if HAS_TAPS and self.on_hover:
+                self.on_hover(hover)
 
             # Check each candidate key to see if it was pressed
             for key in keys:
@@ -148,12 +154,13 @@ class HardwareButtons(Singleton):
             time.sleep(0.01) # wait 10 ms to give CPU chance to do other things
 
 
-    def watch_taps(self, on_tap):
+    def watch_taps(self, on_tap, on_hover=None):
         """
         Sends taps on a touch screen to `on_tap(x, y)`, which returns the key the tap
-        stands for, if any. Taps made before now were meant for the screen before.
+        stands for, if any, and where a finger is held, or None, to `on_hover`. Taps made before now were meant for the screen before.
         """
         self.on_tap = on_tap
+        self.on_hover = on_hover
         self.tapped_key = None
         if HAS_TAPS:
             GPIO.drop_taps()

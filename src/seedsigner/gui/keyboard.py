@@ -142,13 +142,16 @@ class Keyboard:
             if not self.code:
                 self.code = self.letter
 
+        @property
+        def font_is_icon(self):
+            return self.is_additional_key and Keyboard.ADDITIONAL_KEYS[self.code]["font"] == Keyboard.ICON_KEY_FONT
+
         def render_key(self):
             font = self.keyboard.font
             text_height = self.keyboard.text_height
-            if self.is_additional_key:
-                if Keyboard.ADDITIONAL_KEYS[self.code]["font"] == Keyboard.ICON_KEY_FONT:
-                    font = self.keyboard.icon_key_font
-                    text_height = self.keyboard.icon_key_height
+            if self.font_is_icon:
+                font = self.keyboard.icon_key_font
+                text_height = self.keyboard.icon_key_height
 
             outline_color = "#333"
             if not self.is_active:
@@ -504,12 +507,17 @@ class Keyboard:
             Selects the active key at, or closest to, a tap at (x, y) and returns it, or
             None if there is none near. Does NOT call self.renderer.show_image.
         """
+        if x > self.rect[2] or y < self.rect[1]:
+            return None
+        selected = self.get_selected_key()
+        if nearest(x, y, [(selected, selected.screen_x, selected.screen_y, self.key_width * selected.size, self.key_height)], reach=3):
+            if selected.is_active and selected.is_selected:
+                return selected  # so a finger on an edge does not flicker between two keys
         key = nearest(x, y, [
             (key, key.screen_x, key.screen_y, self.key_width * key.size, self.key_height)
             for row_keys in self.keys for key in row_keys if key.is_active
         ], reach=12)
         if key:
-            selected = self.get_selected_key()
             selected.is_selected = False
             selected.render_key()
             self.selected_key["x"] = key.index_x
