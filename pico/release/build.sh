@@ -15,7 +15,7 @@ test "$(git -C build/micropython rev-parse HEAD)" = 0fd6c573ea815774668bbb16b8e1
 make -s -C build/micropython/mpy-cross
 # bitwasm-signer at the commit pico/README.md pins
 git clone -q https://github.com/habakan/bitwasm-signer ../bitwasm-signer
-(cd ../bitwasm-signer && git checkout -q --detach 5cd14a1e166045a037c5585f5f24b813c6695e48 && make deps wamr-deps > /dev/null)
+git -C ../bitwasm-signer checkout -q --detach 5cd14a1e166045a037c5585f5f24b813c6695e48
 # libwally-core at the commit pico/README.md pins
 git clone -q https://github.com/ElementsProject/libwally-core ../libwally-core
 (cd ../libwally-core && git checkout -q --detach d37ad98f717f61890c728c2f7f403577f1d53346 && git submodule update -q --init src/secp256k1)

@@ -43,7 +43,7 @@ same heap and signs a PSBT about 25% faster (0.42 s against 0.56 s for the self-
 | | |
 |---|---:|
 | GC heap / free on the main menu / free through a PSBT review | 249 KB / 85 KB / 53-72 KB |
-| static RAM / of it, WAMR's pool, lent to the camera and QR reader while scanning | about 245 KB / 110 KB |
+| static RAM / of it, the PSBT parser's pool, lent to the camera and QR reader while scanning | about 245 KB / 110 KB |
 | firmware (SeedSigner and 15 languages frozen in) / flash | 2.3 MB / 4 MB |
 | reading one QR frame | 0.33-0.44 s |
 | a 21-frame animated UR PSBT, from Scan to the review | 15-33 s |
@@ -63,7 +63,7 @@ went different ways because the boards are different:
 |---|---|---|
 | memory | PSRAM | 520 KB SRAM, no PSRAM |
 | screens | native LVGL screens behind a JSON screen contract | upstream's PIL screens, on a small PIL written for the Pico ([micropython-pil](https://github.com/habakan/micropython-pil), drawing in C) |
-| keys and PSBTs | embit, with C modules for secp256k1 and hashing | [bitwasm-signer](https://github.com/habakan/bitwasm-signer): its C signer linked in, its PSBT parser in WebAssembly on WAMR |
+| keys and PSBTs | embit, with C modules for secp256k1 and hashing | [libwally-core](https://github.com/ElementsProject/libwally-core) under [bitwasm-signer](https://github.com/habakan/bitwasm-signer)'s C signer, or [bitwasm-signer's own code](#libwally-or-bitwasm-signers-own-code) |
 | UR | cUR, in C | upstream's pure-Python ur2, with the heap in mind |
 | QR reading | | a Rust reader on the camera frame, in C |
 
@@ -83,7 +83,7 @@ Kept apart so upstream's changes can still be merged in:
    in upstream's tests is repeated with the wasm parser, and what the views read must agree.
 2. **MicroPython portability**: no regex features MicroPython lacks, no f-strings it cannot parse, fewer
    allocations late in a flow. Small, and harmless on the Pi.
-3. **Pico-only**, under `pico/`: the PIL, the display, camera, WAMR and signer modules, MicroPython
+3. **Pico-only**, under `pico/`: the PIL, the display, camera, parser and signer modules, MicroPython
    patches, build tools, and `pico/lib/pico_boot.py`, which adjusts upstream's classes at boot rather
    than editing them (a heap-bounded UR decoder, the camera preview drawn between reads, no SD card
    notice).
@@ -121,9 +121,9 @@ uv pip install -p .venv/bin/python mpremote babel==2.16.0 setuptools   # Babel's
 git clone --depth 1 -b v1.29.0 https://github.com/micropython/micropython build/micropython
 make -C build/micropython/mpy-cross
 
-# bitwasm-signer at the commit this build links, with secp256k1 and WAMR 2.4.5
+# bitwasm-signer at the commit this build links; for SIGNER=bitwasm also make deps wamr-deps in it
 git clone https://github.com/habakan/bitwasm-signer ../bitwasm-signer
-(cd ../bitwasm-signer && git checkout --detach 5cd14a1 && make deps wamr-deps)
+git -C ../bitwasm-signer checkout --detach 5cd14a1
 
 # libwally-core at the commit this build links, with its secp256k1; not needed with SIGNER=bitwasm
 git clone https://github.com/ElementsProject/libwally-core ../libwally-core
@@ -153,21 +153,33 @@ After a reset the screen shows SeedSigner's main menu. If it stays blank, `mprem
 
 ### libwally, or bitwasm-signer's own code
 
-`SIGNER` picks whose code does the key work, for every target here:
+`SIGNER` picks whose code handles keys and PSBTs, for every target here:
 
 | | `SIGNER=wally` (default) | `SIGNER=bitwasm` |
 |---|---|---|
+| Parses the PSBT and writes the signed one | libwally-core | bitwasm-signer's `parser.wasm` |
 | Hashes, PBKDF2, BIP32, BIP85, base58, bech32, sighashes | libwally-core | bitwasm-signer |
 | libsecp256k1 | libwally-core's (secp256k1-zkp) | bitcoin-core's |
-| Seed from 12 words / `selftest`'s PSBT, on the board below | 1.7 s / 0.7 s | 0.6 s / 0.5 s |
+| The parser is kept from the keys | no: it is native code beside them | yes: it runs in WebAssembly, on WAMR |
+| Seed from 12 words / `selftest`'s PSBT, on the board below | 1.8 s / 0.7 s | 0.6 s / 0.5 s |
+| Needs, besides `BITWASM_SIGNER` | `WALLY_ROOT` | bitwasm-signer's `make deps wamr-deps` |
 | Output directory | `build-RPI_PICO2` | `build-RPI_PICO2-bitwasm` |
 
-libwally takes 48 KB more flash and 2.7 KB more RAM. The rest is the same code in both: which inputs to sign and
-which outputs are change (bitwasm-signer's `core.c`, which calls libsecp256k1 itself to sign), the PSBT parser
-(bitwasm-signer's, in WebAssembly, away from the keys), mnemonics, SeedQR, dice, Electrum's seed version, descriptors
-and CBOR. `_bitwasm.WALLY` at the REPL is 1 or 0. `make -C pico check-signers` (same arguments, and
-`BITWASM_SIGNER_LIBIWASM` as for pytest) builds both for the computer and fails on any difference between them,
-signatures included.
+The default is the library other wallets use and review. What it gives up is the sandbox: a memory error in the
+parser, which reads what the camera scanned, could reach the seed, where `parser.wasm` can only touch its own memory.
+
+libwally has no part in these, which are bitwasm-signer's in both: which inputs are ours to sign and which outputs are
+change (`core.c`, which calls libsecp256k1 itself to sign), what of the parsed PSBT the signer gets
+(`modules/bitwasm/wally/psbt.c`), mnemonics, SeedQR, dice, Electrum's seed version, descriptors and CBOR.
+
+`_bitwasm.WALLY` at the REPL is 1 or 0. `make -C pico check-signers` (with `BITWASM_SIGNER`, `WALLY_ROOT` and
+`BITWASM_SIGNER_LIBIWASM` as for pytest, and both signers' dependencies) builds both for the computer and fails on any
+difference: keys, addresses, digests, signatures, what each reads from bitwasm-signer's test PSBTs and 20,000 broken
+ones, and that libwally takes none the other refuses. libwally is the stricter on some, such as a public key that is
+not on the curve. A PSBT may be 32 KB in both; libwally also needs 61 KB of memory to be enough for it, which it was
+for every shape tried at that size.
+
+A build directory from before this choice has to be deleted once: MicroPython keeps names from it.
 
 ### On Waveshare's RP2350-Touch-LCD-2-C
 

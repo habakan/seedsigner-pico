@@ -34,7 +34,7 @@ class Native:
         def __setitem__(self, k, v):
             ctypes.memmove(k.start, bytes(v), k.stop - k.start)
 
-    POINTERS = "input plan prevtx nonces nonce_points sigs message_sig wordlist".split()
+    POINTERS = "input output plan prevtx nonces nonce_points sigs message_sig wordlist".split()
 
     def __init__(self, lib):
         self.lib, self.memory = lib, self.Memory()
@@ -234,41 +234,136 @@ def key_functions():
         s.unload()
 
 
+def parse(P, raw, fp=0x73C5DA0A):
+    """The parser's verdict, and all it gives the host"""
+    at = P.parser_input()
+    P.memory[at:at + len(raw)] = raw
+    rc = P.parser_parse(len(raw), ctypes.c_int32(fp).value)
+    if rc:
+        return rc, None, None, None
+    plan = bytes(P.memory[P.parser_plan():P.parser_plan() + PLAN_SIZE])
+    prev = []
+    for i in range(plan[PLAN_N_INPUTS]):
+        n, off = P.parser_prevtx_len(i), at + P.parser_prevtx_off(i)
+        prev.append(bytes(P.memory[off:off + n]) if n else None)
+    return 0, plan, prev, bytes(P.memory[P.parser_nonces():P.parser_nonces() + 16 * 33])
+
+
+def finalize(P, sigs):
+    for i, sig in enumerate(sigs):
+        P.memory[P.parser_sigs() + i * 108:P.parser_sigs() + (i + 1) * 108] = sig["raw"]
+        P.memory[P.parser_nonce_points() + i * 33:P.parser_nonce_points() + (i + 1) * 33] = sig["point"] or bytes(33)
+    n = P.parser_finalize_trimmed(len(sigs))
+    assert n > 0, n
+    return bytes(P.memory[P.parser_output():P.parser_output() + n])
+
+
+def compact(b, at):
+    n = {0xFD: 2, 0xFE: 4, 0xFF: 8}.get(b[at], 0)
+    return (int.from_bytes(b[at + 1:at + 1 + n], "little"), at + 1 + n) if n else (b[at], at + 1)
+
+
+def maps(raw):
+    """A PSBT as its maps, whose entries BIP174 leaves in any order"""
+    at, all_maps = 5, [{}]
+    while at < len(raw):
+        n, at = compact(raw, at)
+        if not n:
+            all_maps.append({})
+            continue
+        key, at = raw[at:at + n], at + n
+        n, at = compact(raw, at)
+        assert key not in all_maps[-1]
+        all_maps[-1][key], at = raw[at:at + n], at + n
+    return all_maps
+
+
+def with_nonces(raw):
+    """The PSBT with a host's anti-exfil nonce in each input"""
+    n_in = parse(parsers[0], raw)[1][PLAN_N_INPUTS]
+    at, m, out_b = 5, 0, bytearray(raw[:5])
+    while at < len(raw):
+        start = at
+        n, at = compact(raw, at)
+        if n:
+            n, at = compact(raw, at + n)
+            at += n
+        elif (m := m + 1) and 2 <= m <= n_in + 1:
+            out_b += b"\x0a\xfc\x07bitwasm\x01\x20" + R.randbytes(32)
+        out_b += raw[start:at]
+    return bytes(out_b)
+
+
 def psbts(files):
-    parser = open(os.path.join(ROOT, "src/seedsigner/resources/bitwasm/parser-no-ur.wasm"), "rb").read()
-    P = wamr.Instance(parser)
-    signers, signed = [NativeSigner(own), NativeSigner(wally)], 0
+    signers, signed, raws = [NativeSigner(own), NativeSigner(wally)], 0, []
     for f in files:
         raw = open(f, "rb").read()
-        if len(raw) > P.parser_input_cap():
+        if len(raw) > parsers[0].parser_input_cap():
             continue
-        at = P.parser_input()
-        P.memory[at:at + len(raw)] = raw
-        if P.parser_parse(len(raw), 0x73C5DA0A):
+        name = os.path.basename(f)
+        raws.append(raw)
+        a, b = (parse(P, raw) for P in parsers)
+        if a[0] or b[0]:
+            assert b[0], f"{name}: libwally takes what parser.wasm refuses with {a[0]}"
+            if not a[0]:
+                print(f"{name}: refused by libwally alone")
             continue
-        plan = bytes(P.memory[P.parser_plan():P.parser_plan() + PLAN_SIZE])
-        prev = []
-        for i in range(plan[PLAN_N_INPUTS]):
-            n, off = P.parser_prevtx_len(i), at + P.parser_prevtx_off(i)
-            prev.append(bytes(P.memory[off:off + n]) if n else None)
-        nonces = bytes(P.memory[P.parser_nonces():P.parser_nonces() + 16 * 33])
-        for testnet in False, True:
-            for optional in False, True:
-                got = []
-                for s in signers:
-                    s.init(testnet=testnet, prevtx_optional=optional).seed_from_mnemonic(bytearray(BIP39.encode()))
-                    r = attempt(lambda: s.set_plan(plan).set_prevtxs(prev))
-                    r = [attempt(s.review)]
-                    r += [attempt(s.display), attempt(s.sign, nonces)]
-                    got.append(r)
-                same(f"{os.path.basename(f)} testnet={testnet} optional={optional}", *got)
-                signed += isinstance(got[0][2], list)
-    print(f"{signed} signings of {len(files)} PSBTs equal")
+        same(name, a, b)
+        for raw in raw, with_nonces(raw):
+            got = []
+            for testnet in False, True:
+                for optional in False, True:
+                    got = []
+                    for s, P in zip(signers, parsers):
+                        rc, plan, prev, nonces = parse(P, raw)
+                        assert not rc
+                        s.init(testnet=testnet, prevtx_optional=optional).seed_from_mnemonic(bytearray(BIP39.encode()))
+                        attempt(lambda: s.set_plan(plan).set_prevtxs(prev))
+                        r = [attempt(s.review), attempt(s.display), attempt(s.sign, nonces)]
+                        if isinstance(r[2], list):
+                            r.append(maps(finalize(P, r[2])))
+                        got.append(r)
+                    same(f"{name} testnet={testnet} optional={optional}", *got)
+                    signed += len(got[0]) == 4
+    print(f"{signed} signings of {len(raws)} PSBTs equal")
     assert signed
+    return raws
 
 
+def mutations(raws, n):
+    """Broken PSBTs: what both take has to read the same, and libwally may only be the stricter"""
+    both_take = stricter = 0
+    raws = [r for r in raws if not parse(parsers[0], r)[0]]
+    for _ in range(n):
+        raw = bytearray(R.choice(raws))
+        for _ in range(R.choice((1, 1, 1, 2, 4))):
+            at = R.randrange(5, len(raw))
+            k = R.randrange(5)
+            if k < 2:
+                raw[at] ^= 1 << R.randrange(8)
+            elif k == 2:
+                raw[at] = R.choice((0, 1, 0xFC, 0xFD, 0xFE, 0xFF))
+            elif k == 3:
+                del raw[at:at + R.randrange(1, 40)]
+            else:
+                raw[at:at] = raw[at:at + R.randrange(1, 40)]
+        if len(raw) < 6:
+            continue
+        a, b = (parse(P, bytes(raw), R.choice((0x73C5DA0A,))) for P in parsers)
+        if a[0]:
+            assert b[0], f"libwally takes what parser.wasm refuses with {a[0]}: {raw.hex()}"
+        elif b[0]:
+            stricter += 1
+        else:
+            same(f"mutated {raw.hex()}", a, b)
+            both_take += 1
+    print(f"{n} mutated PSBTs: {both_take} read the same by both, {stricter} refused by libwally alone")
+
+
+parsers = [wamr.Instance(open(os.path.join(ROOT, "src/seedsigner/resources/bitwasm/parser-no-ur.wasm"), "rb").read()),
+           Native(wally)]
 primitives()
 key_functions()
-psbts(sorted(glob.glob(os.path.join(sys.argv[3], "*.psbt"))))
+mutations(psbts(sorted(glob.glob(os.path.join(sys.argv[3], "*.psbt")))), 20000)
 peak = ctypes.c_size_t.in_dll(wally, "signer_wally_peak").value
 print(f"{count} comparisons equal; libwally used at most {peak} bytes of its heap")

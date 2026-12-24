@@ -15,10 +15,11 @@ if(SIGNER STREQUAL "wally")
     message(FATAL_ERROR "set WALLY_ROOT to a libwally-core checkout with its submodule, or SIGNER=bitwasm")
   endif()
   set(WALLY_GLUE ${CMAKE_CURRENT_LIST_DIR}/wally)
-  add_library(bitwasm_signer STATIC ${SIGNER_SRC} ${WALLY_GLUE}/backend.c ${WALLY_GLUE}/wally.c)
+  add_library(bitwasm_signer STATIC ${SIGNER_SRC} ${WALLY_GLUE}/backend.c ${WALLY_GLUE}/psbt.c
+    ${WALLY_GLUE}/wally.c)
   set_source_files_properties(${SIGNER_SRC} PROPERTIES COMPILE_OPTIONS "-include;${WALLY_GLUE}/names.h")
-  # libwally's own directories only for the two files that use them: its hash.h and config.h are common names
-  set_source_files_properties(${WALLY_GLUE}/backend.c ${WALLY_GLUE}/wally.c PROPERTIES
+  # libwally's own directories only for the files that use them: its hash.h and config.h are common names
+  set_source_files_properties(${WALLY_GLUE}/backend.c ${WALLY_GLUE}/psbt.c ${WALLY_GLUE}/wally.c PROPERTIES
     INCLUDE_DIRECTORIES "${WALLY_GLUE};${WALLY}/include;${WALLY}/src/ccan;${WALLY}/src;${WALLY}"
     COMPILE_DEFINITIONS WALLY_ABI_NO_ELEMENTS)
   set(SECP_INCLUDE ${WALLY}/src/secp256k1/include)
@@ -37,7 +38,8 @@ target_compile_definitions(bitwasm_signer PRIVATE NDEBUG ENABLE_MODULE_EXTRAKEYS
 target_compile_options(bitwasm_signer PRIVATE -Os -Wno-unused-function -ffunction-sections -fdata-sections)
 
 add_library(usermod_bitwasm INTERFACE)
-target_sources(usermod_bitwasm INTERFACE ${CMAKE_CURRENT_LIST_DIR}/modbitwasm.c)
+target_sources(usermod_bitwasm INTERFACE ${CMAKE_CURRENT_LIST_DIR}/modbitwasm.c
+  $<$<STREQUAL:${SIGNER},wally>:${WALLY_GLUE}/modwally.c>)
 target_include_directories(usermod_bitwasm INTERFACE ${BS}/parser/c/include)
 # prevtx_buf's size, which wasm_main.c keeps to itself: modbitwasm.c's views of it must not outrun it
 file(STRINGS ${BS}/signer/wasm_main.c PREVTX_DEF REGEX "^#define PREVTX_MAX [0-9]+$")

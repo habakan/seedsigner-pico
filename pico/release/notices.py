@@ -2,7 +2,7 @@
 
     .venv/bin/python pico/release/notices.py MICROPYTHON_DIR BITWASM_SIGNER_DIR LIBWALLY_DIR > THIRD-PARTY-NOTICES.txt
 
-Run from the repository root. A component added to the firmware is added here too.
+For the default SIGNER=wally. Run from the repository root. A component added to the firmware is added here too.
 """
 import glob
 import os
@@ -36,10 +36,9 @@ COMPONENTS = [
      + read(LIC + "BSD-3-Clause.txt")),
     ("FatFs (MicroPython's ooFatFs)", "BSD-1-Clause", header(f"{MPY}/lib/oofatfs/ff.c", 23)),
     ("Mbed TLS", "Apache-2.0", read(f"{MPY}/lib/mbedtls/LICENSE")),
-    ("bitwasm-signer: the signer, parser-no-ur.wasm, the Python host and the QR reader", "MIT", read(f"{BWS}/LICENSE")),
+    ("bitwasm-signer: the signer, the Python host and the QR reader", "MIT", read(f"{BWS}/LICENSE")),
     ("libwally-core", "MIT, with BSD-MIT and CC0 parts", read(f"{WALLY}/LICENSE")),
     ("libsecp256k1 (secp256k1-zkp, as libwally-core carries it)", "MIT", read(f"{WALLY}/src/secp256k1/COPYING")),
-    ("WebAssembly Micro Runtime (WAMR)", "Apache-2.0 WITH LLVM-exception", read(f"{BWS}/third_party/wasm-micro-runtime/LICENSE")),
     ("micropython-pil", "MIT", read("pico/third_party/micropython-pil/LICENSE")),
     ("QR Code generator library (C), in micropython-pil", "MIT", header("pico/third_party/micropython-pil/cmod/gfx/qrcodegen.c", 22)),
     ("Rust's core and compiler_builtins libraries", "MIT OR Apache-2.0",

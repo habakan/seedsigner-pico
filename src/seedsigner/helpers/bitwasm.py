@@ -78,6 +78,11 @@ def _load_parser():
     # On the Pico the camera borrows WAMR's pool while it scans, which ends the instance
     if _parser is None or not getattr(_parser, "alive", lambda: True)():
         pico = sys.implementation.name == "micropython"
+        if pico:
+            from bitwasm_signer.wamr import LIBWALLY_PARSER
+            if LIBWALLY_PARSER:
+                _parser = Instance(LIBWALLY_PARSER)
+                return _parser
         wasm = _read("parser-no-ur.wasm" if pico else "parser.wasm")
         if hashlib.sha256(wasm).digest().hex() != (PARSER_NO_UR_SHA256 if pico else PARSER_SHA256):
             raise BitwasmError("parser.wasm is not the pinned build")

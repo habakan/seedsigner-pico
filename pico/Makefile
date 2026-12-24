@@ -17,8 +17,8 @@ SOURCE_DATE_EPOCH ?= $(shell git log -1 --format=%ct)
 # of 0.6 to 0.7 MB, so it goes in on its own: make rp2 LOCALES=ja (or ko, zh_Hans_CN)
 LOCALES ?= ca cs de el es fr id it nl no pl pt_BR ru tr vi
 BS = $(BITWASM_SIGNER)
-# Whose hashes, BIP32, BIP85, addresses, digests and libsecp256k1 the signer uses: wally, libwally-core's, or bitwasm,
-# bitwasm-signer's own. The decisions to sign, the formats libwally lacks and parser.wasm are the same in both
+# Whose PSBT parser, hashes, BIP32, BIP85, addresses, digests and libsecp256k1 are used: wally, libwally-core's, or
+# bitwasm, bitwasm-signer's own, with its parser.wasm on WAMR. What to sign and the formats libwally lacks are the same
 SIGNER ?= wally
 WALLY_ROOT ?=
 ifeq ($(filter wally bitwasm,$(SIGNER)),)
@@ -38,6 +38,8 @@ WALLY_GLUE = $(abspath modules/bitwasm/wally)
 WALLY_FLAGS = $(SIGNER_FLAGS) -I$(WALLY)/src/secp256k1/include
 WALLY_LIB_FLAGS = $(WALLY_FLAGS) -DWALLY_ABI_NO_ELEMENTS -I$(WALLY_GLUE) -I$(WALLY)/include -I$(WALLY)/src/ccan \
   -I$(WALLY)/src -I$(WALLY)
+# 64-bit pointers make libwally's structures about twice the Pico's
+WALLY_HOST_FLAGS = -DWALLY_POOL_KB=200
 NEED_SIGNER = test -n "$(BITWASM_SIGNER)" || { echo "set BITWASM_SIGNER to a bitwasm-signer checkout at the pinned commit"; exit 1; }
 NEED_WALLY = test -f "$(WALLY_ROOT)/src/secp256k1/include/secp256k1.h" || \
   { echo "set WALLY_ROOT to a libwally-core checkout at the pinned commit, with its submodule, or SIGNER=bitwasm"; exit 1; }
@@ -53,7 +55,7 @@ $(OUT)/unix/wally/libsigner.a: $(SIGNER_SRC) $(wildcard modules/bitwasm/wally/*)
 	@$(NEED_SIGNER); $(NEED_WALLY)
 	mkdir -p $(@D)/obj
 	cd $(@D)/obj && $(CC) $(WALLY_FLAGS) -include $(WALLY_GLUE)/names.h -c $(abspath $(SIGNER_SRC)) && \
-	  $(CC) $(WALLY_LIB_FLAGS) -c $(WALLY_GLUE)/backend.c $(WALLY_GLUE)/wally.c
+	  $(CC) $(WALLY_LIB_FLAGS) $(WALLY_HOST_FLAGS) -c $(WALLY_GLUE)/backend.c $(WALLY_GLUE)/psbt.c $(WALLY_GLUE)/wally.c
 	rm -f $@ && ar rcs $@ $(@D)/obj/*.o
 
 # Both signers on this machine, over random and bitwasm-signer's test data (its make vectors): equal, or a failure
@@ -89,8 +91,8 @@ py:
 	../.venv/bin/python tools/make_l10n.py $(OUT)/py/pico_l10n ../src/seedsigner/resources/seedsigner-translations/l10n $(LOCALES) > /dev/null
 	printf 'NAME = "%s"\nFORK = "%s"\nSHORT_COMMIT_HASH = "%s"\n' "$$(git describe --tags --exact-match 2>/dev/null || git rev-parse --short HEAD)" \
 	  "$$(git remote get-url origin | sed -E 's|.*[:/]([^/]+)/[^/]+$$|\1|')" "$$(git rev-parse --short HEAD)" > $(OUT)/py/pico_version.py
-	python3 -c "import sys; print('PARSER = ' + repr(open(sys.argv[1], 'rb').read()))" \
-	  ../src/seedsigner/resources/bitwasm/parser-no-ur.wasm > $(OUT)/py/bitwasm_modules.py
+	$(if $(filter bitwasm,$(SIGNER)),python3 -c "import sys; print('PARSER = ' + repr(open(sys.argv[1], 'rb').read()))" \
+	  ../src/seedsigner/resources/bitwasm/parser-no-ur.wasm > $(OUT)/py/bitwasm_modules.py)
 .PHONY: py
 
 # Every module as MicroPython bytecode, which also proves it parses

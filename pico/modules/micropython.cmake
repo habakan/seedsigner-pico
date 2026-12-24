@@ -2,7 +2,9 @@
 set(CARRIER $ENV{CARRIER})
 set(CARRIER_DIR ${CMAKE_CURRENT_LIST_DIR}/${CARRIER})
 include(${CMAKE_CURRENT_LIST_DIR}/bitwasm/micropython.cmake)
-include(${CMAKE_CURRENT_LIST_DIR}/wamr/micropython.cmake)
+if(NOT SIGNER STREQUAL "wally")  # which has bitwasm/wally/psbt.c in place of parser.wasm
+  include(${CMAKE_CURRENT_LIST_DIR}/wamr/micropython.cmake)
+endif()
 include(${CMAKE_CURRENT_LIST_DIR}/camera/micropython.cmake)
 # micropython-pil's _gfx on the ST7789, with the pins in the camera directory's board_pins.h
 set(GFX_DIR ${CMAKE_CURRENT_LIST_DIR}/../third_party/micropython-pil/cmod/gfx)

@@ -29,6 +29,7 @@ static void c512_done(void *c, uint8_t out[64]) {
 enum { C256 = sizeof(struct sha256_ctx), C512 = sizeof(struct sha512_ctx) };
 
 #include "names.h"
+#include "glue.h"
 #include "address.h"
 #include "bip32.h"
 #include "bip39.h"
@@ -40,24 +41,45 @@ enum { C256 = sizeof(struct sha256_ctx), C512 = sizeof(struct sha512_ctx) };
 
 _Static_assert(C256 <= sizeof(sha256_ctx) && C512 <= sizeof(sha512_ctx), "ccan's contexts fit the signer's");
 
-/* libwally's heap: every function here frees all it allocates, so it starts over whenever nothing is live.
- * The most is a taproot digest's map of 16 input values */
-#define ARENA 1024
-static uint8_t arena[ARENA] __attribute__((aligned(8)));
-static size_t used, live;
-size_t signer_wally_peak; /* for pico/tests/signer_backends.py */
+/* libwally's heap, first fit: blocks one after the other, each headed by its size, odd while in use. Every function here
+ * frees all it allocates, so the small one does for keys and digests; psbt.c brings its own */
+static uint8_t small[1024] __attribute__((aligned(8)));
+static uint8_t *heap = small;
+static size_t heap_size = sizeof(small);
+size_t signer_wally_peak; /* the furthest any heap was filled, for pico/tests */
+enum { HEAD = 8 };
+
+static void begin(const secp256k1_context *ctx);
+static uint32_t *head(size_t at) { return (uint32_t *)(void *)(heap + at); }
+
+void signer_wally_heap(void *mem, size_t size) {
+    begin(NULL);
+    heap = mem ? mem : small;
+    heap_size = (mem ? size : sizeof(small)) & ~(size_t)7;
+    *head(0) = (uint32_t)heap_size;
+}
 
 static void *arena_alloc(size_t n) {
-    void *p = arena + used;
-    n = (n + 7) & ~(size_t)7;
-    if (n > sizeof(arena) - used) return NULL;
-    used += n, live++;
-    if (used > signer_wally_peak) signer_wally_peak = used;
-    return p;
+    if (n > heap_size) return NULL;
+    n = ((n + 7) & ~(size_t)7) + HEAD;
+    if (!*head(0)) signer_wally_heap(NULL, 0);
+    for (size_t at = 0; at < heap_size; at += *head(at) & ~1u) {
+        if (*head(at) & 1) continue;
+        while (at + *head(at) < heap_size && !(*head(at + *head(at)) & 1)) *head(at) += *head(at + *head(at));
+        if (*head(at) < n) continue;
+        if (*head(at) > n) *head(at + n) = *head(at) - (uint32_t)n;
+        *head(at) = (uint32_t)n | 1;
+        if (at + n > signer_wally_peak) signer_wally_peak = at + n;
+        return heap + at + HEAD;
+    }
+    return NULL;
 }
 
 static void arena_free(void *p) {
-    if (p && !--live) wipe(arena, used), used = 0;
+    uint32_t *h = p ? (uint32_t *)(void *)((uint8_t *)p - HEAD) : NULL;
+    if (!h) return;
+    *h &= ~1u;
+    wipe(p, *h - HEAD);
 }
 
 /* core.c's context once it passes one, as it randomizes that against side channels; until then our own */
@@ -265,7 +287,7 @@ int address_encode(const uint8_t *spk, size_t len, int testnet, char out[ADDRESS
 /* ---- digests ---- */
 
 /* The plan as libwally's transaction, pointing at its scripts instead of copying them: the heap has no room to spare */
-static const struct wally_tx *to_tx(const plan_t *p) {
+const struct wally_tx *signer_wally_tx(const plan_t *p) {
     static struct wally_tx_input in[PLAN_MAX_INPUTS];
     static struct wally_tx_output out[PLAN_MAX_OUTPUTS];
     static struct wally_tx tx;
@@ -292,7 +314,7 @@ static const struct wally_tx *to_tx(const plan_t *p) {
 
 static int digest_all(const plan_t *p, unsigned int index, const uint8_t *code, size_t code_len, uint32_t flags,
                       uint8_t out[32]) {
-    const struct wally_tx *tx = to_tx(p);
+    const struct wally_tx *tx = signer_wally_tx(p);
     return tx && !wally_tx_get_btc_signature_hash(tx, index, code, code_len, p->inputs[index].amount,
                                                   WALLY_SIGHASH_ALL, flags, out, 32);
 }
@@ -342,7 +364,7 @@ int sighash_bip341_keypath(const secp256k1_context *ctx, const plan_t *p, unsign
     if (index >= p->n_inputs || (hash_type > 3 && (hash_type < 0x81 || hash_type > 0x83))) return 0;
     if ((hash_type & 3) == 3 && index >= p->n_outputs) return 0;
     begin(ctx);
-    tx = to_tx(p);
+    tx = signer_wally_tx(p);
     if (!tx) return 0;
     for (unsigned int i = 0; i < p->n_inputs; i++) {
         values[i] = p->inputs[i].amount;

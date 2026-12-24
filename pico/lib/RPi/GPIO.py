@@ -74,9 +74,10 @@ def _serial(channel):
             from seedsigner.hardware.displays.ST7789 import screenshot
             import gc
             gc.collect()
-            import micropython, _wamr
+            import micropython
+            from bitwasm_signer.wamr import pool_info
             micropython.mem_info()  # its last line has the largest free block, in 16-byte blocks
-            print("free", gc.mem_free(), "wamr", _wamr.pool_info())  # the heap, after the screen just drawn
+            print("free", gc.mem_free(), "wamr", pool_info())  # the heap, after the screen just drawn
             if "pico_boot" in sys.modules:
                 print("ur errors", sys.modules["pico_boot"].ur_errors)
             print("<<FB")
