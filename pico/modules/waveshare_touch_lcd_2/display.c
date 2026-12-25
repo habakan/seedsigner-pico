@@ -18,6 +18,7 @@
 #define PAD_H 80
 #define BORDER 6 /* a touch that starts this near the screen's edge with the pad could be meant for either */
 #define EDGE 3   /* one that starts this near a side is a hand holding the board */
+#define BOTTOM 8 /* the panel's last rows report x squeezed toward 0, so the pad's keys stop above them */
 #define LOG 16
 
 /* The pad's keys, named as SeedSigner's serial keys are (RPi/GPIO.py) */
@@ -68,7 +69,7 @@ static void draw_pad(void) {
     for (int y = 0; y < PAD_H; y++) {
         for (int x = 0; x < 240; x++) {
             int i = pad_key(x, y), kx = x - pad[i].x, ky = y - pad[i].y, w = pad[i].w, h = pad[i].h;
-            bool edge = kx < 2 || kx >= w - 2 || ky < 2 || ky >= h - 2;
+            bool edge = kx < 2 || kx >= w - 2 || ky < 2 || ky >= h - 2 || y >= PAD_H - BOTTOM;
             uint16_t p = edge ? 0 : sign(pad[i].name, kx - w / 2, ky - h / 2) ? 0xfca0 : 0x2965;
             line[2 * x] = (uint8_t)(p >> 8), line[2 * x + 1] = (uint8_t)p;
         }
@@ -119,7 +120,8 @@ static bool touch_poll(repeating_timer_t *t) {
     if (finger(&x, &y)) {
         if (!touch.down) {
             touch.down = true, touch.dropped = false, touch.x0 = x, touch.y0 = y, touch.start_ms = now;
-            touch.ignored = x < EDGE || x >= 240 - EDGE || (y >= PAD_Y - BORDER && y < PAD_Y + BORDER);
+            touch.ignored = x < EDGE || x >= 240 - EDGE || (y >= PAD_Y - BORDER && y < PAD_Y + BORDER) ||
+                            y >= PAD_Y + PAD_H - BOTTOM;
             touch.on_pad = !touch.ignored && y >= PAD_Y;
             touch.key = touch.on_pad ? pad[pad_key(x, y - PAD_Y)].name : 0;
         }
