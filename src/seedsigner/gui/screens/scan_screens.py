@@ -224,8 +224,10 @@ class ScanScreen(BaseScreen):
 
 
     def tap(self, x, y):
+        # Only on the "< back" at the bottom left: a hand holding the camera up touches the rest
         from seedsigner.hardware.buttons import HardwareButtonsConstants
-        return HardwareButtonsConstants.KEY_LEFT
+        if x < self.renderer.canvas_width // 2 and y >= self.renderer.canvas_height - GUIConstants.BUTTON_HEIGHT - GUIConstants.EDGE_PADDING:
+            return HardwareButtonsConstants.KEY_LEFT
 
 
     def _run(self):
