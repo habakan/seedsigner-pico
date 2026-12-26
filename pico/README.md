@@ -8,6 +8,9 @@ This is a working fork, not a proposal to merge. It is here to show that the RP2
 for SeedSigner with a live camera preview, which [SeedSigner#244](https://github.com/SeedSigner/seedsigner/issues/244)
 doubted for the RP2040, and to show one way of getting there.
 
+To put it on a board without building anything, see [docs/pico-install.md](../docs/pico-install.md): Waveshare's
+RP2350-Touch-LCD-2-C and one file to copy.
+
 ## What works
 
 On the device, with nothing but the buttons and the camera:
@@ -193,7 +196,8 @@ make -C pico rp2 CARRIER=waveshare_touch_lcd_2 BITWASM_SIGNER=... WALLY_ROOT=...
 ```
 
 The firmware is `build/micropython/ports/rp2/build-waveshare_touch_lcd_2/firmware.uf2`; flash it and install `main.py`
-as above. `rp2-release` does not build for this board yet.
+as above. `rp2-release` takes `CARRIER` too, and its build for this board needs nothing installed: to use one rather
+than build it, follow [docs/pico-install.md](../docs/pico-install.md).
 
 ### Without USB, and signed
 
@@ -220,7 +224,7 @@ with its SHA-256, and `THIRD-PARTY-NOTICES.txt`, the licenses of everything buil
 
 ```sh
 docker build --platform linux/amd64 -t seedsigner-pico-release pico/release
-docker run --rm --platform linux/amd64 -v "$PWD/out:/out" seedsigner-pico-release <commit>
+docker run --rm --platform linux/amd64 -v "$PWD/out:/out" seedsigner-pico-release <commit>   # add waveshare_touch_lcd_2 for that board
 ```
 
 ## More

@@ -2,7 +2,7 @@
 # Arm's macOS package ships different libm/libc/libgcc builds, so a release is checked against this one.
 #
 #   docker build --platform linux/amd64 -t seedsigner-pico-release pico/release
-#   docker run --rm --platform linux/amd64 -v "$PWD/out:/out" seedsigner-pico-release <commit>
+#   docker run --rm --platform linux/amd64 -v "$PWD/out:/out" seedsigner-pico-release <commit> [waveshare_touch_lcd_2]
 FROM ubuntu:24.04@sha256:73b999393d07f2bf65a40373778a44dc9a6d54ad7718d29247d8ff9413c4d6a8
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
