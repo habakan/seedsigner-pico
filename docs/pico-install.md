@@ -94,8 +94,9 @@ and an older version can be flashed back.
 
 ## Check what you install
 
-Each release builds to the same bytes from its commit. To check one, rebuild it from the public source on Linux
-x86_64, or anywhere Docker runs amd64 images (on Apple Silicon it runs emulated, and slowly):
+Each release builds to the same bytes from its commit. To check one, rebuild it from the public source with Docker
+on a Linux x86_64 machine. On Apple Silicon, Docker's emulated amd64 crashes the Rust compiler the camera's QR
+reader needs, so the build fails there.
 
 ```sh
 git clone https://github.com/habakan/seedsigner-pico && cd seedsigner-pico
