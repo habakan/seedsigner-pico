@@ -13,6 +13,8 @@ same bytes upstream SeedSigner produces.
 
 https://github.com/user-attachments/assets/372af8fe-e810-4cb7-9dda-7da3a6c179f7
 
+- [docs/pico-install.md](docs/pico-install.md): install it on Waveshare's RP2350-Touch-LCD-2-C, a touch screen
+  board with a camera, by copying one file
 - [pico/README.md](pico/README.md): what works, what was measured, how it differs from upstream, and how to
   build one
 - [docs/pico.md](docs/pico.md): the engineering record, parts and wiring included

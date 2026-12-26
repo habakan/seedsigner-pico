@@ -119,16 +119,17 @@ rp2: py patch
 .PHONY: rp2
 
 # The release build (pico/release): Arm only, no USB, boot.py and main.py frozen in; flashed in BOOTSEL mode
+RELEASE_BUILD = build-SEEDSIGNER_PICO2$(if $(CARRIER),-$(CARRIER))$(BUILD_SUFFIX)
 rp2-release: py patch
 	$(NEEDS)
-	BITWASM_SIGNER=$(abspath $(BITWASM_SIGNER)) WAMR_ROOT=$(abspath $(WAMR_ROOT)) SIGNER=$(SIGNER) WALLY_ROOT=$(WALLY) SOURCE_DATE_EPOCH=$(SOURCE_DATE_EPOCH) \
-	  CMAKE_ARGS=-DMICROPY_HW_FLASH_STORAGE_BYTES=1048576 $(MAKE) -C $(MPY_DIR)/ports/rp2 -j8 BOARD_DIR=$(abspath release/SEEDSIGNER_PICO2) BUILD=build-SEEDSIGNER_PICO2$(BUILD_SUFFIX) \
+	CARRIER=$(CARRIER) BITWASM_SIGNER=$(abspath $(BITWASM_SIGNER)) WAMR_ROOT=$(abspath $(WAMR_ROOT)) SIGNER=$(SIGNER) WALLY_ROOT=$(WALLY) SOURCE_DATE_EPOCH=$(SOURCE_DATE_EPOCH) \
+	  CMAKE_ARGS=-DMICROPY_HW_FLASH_STORAGE_BYTES=1048576 $(MAKE) -C $(MPY_DIR)/ports/rp2 -j8 BOARD_DIR=$(abspath release/SEEDSIGNER_PICO2) BUILD=$(RELEASE_BUILD) \
 	  USER_C_MODULES=$(abspath modules/micropython.cmake) FROZEN_MANIFEST=$(abspath manifest_release.py)
 .PHONY: rp2-release
 
 # rp2-release signed with KEY, a secp256k1 key (.pem), into $(OUT)/firmware-signed.uf2. The signature is a block
 # added at the end, so the rest is rp2-release's own bytes; otp.json holds the key's hash secure boot would check
-RELEASE_ELF = $(MPY_DIR)/ports/rp2/build-SEEDSIGNER_PICO2$(BUILD_SUFFIX)/firmware.elf
+RELEASE_ELF = $(MPY_DIR)/ports/rp2/$(RELEASE_BUILD)/firmware.elf
 # A secured chip refuses a lower ROLLBACK than it has booted, counted in OTP's DEFAULT_BOOT_VERSION0/1 (0 to 47);
 # --clear has the bootrom zero all of SRAM, stacks included, where the runtime zeroes only .bss (and the heap in it)
 ROLLBACK ?= 1
