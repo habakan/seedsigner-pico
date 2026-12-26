@@ -3,6 +3,8 @@
 This puts SeedSigner on Waveshare's RP2350-Touch-LCD-2-C, a board with a touch screen and a camera that needs no
 soldering, wiring or case to run. You copy one file onto it; nothing has to be built.
 
+<p align="center"><img src="img/pico-touch-board.jpg" width="280" alt="SeedSigner's main menu on the board's screen, with the touch joystick below it"></p>
+
 **Experimental.** This is an unofficial port, not made or endorsed by the SeedSigner project, and nobody has audited
 it. Try it on signet or testnet first, and use it with small amounts only.
 
@@ -60,7 +62,7 @@ SeedSigner without an SD card.
 ## 4. Try it on signet with Sparrow
 
 [Sparrow](https://sparrowwallet.com) builds and broadcasts the transactions, and the board reviews and signs them
-over QR codes. Start Sparrow on signet: **Tools → Restart In → Signet**.
+over QR codes. These steps were followed on this release build, through a signed and broadcast signet spend. Start Sparrow on signet: **Tools → Restart In → Signet**.
 
 On the board, at every start:
 
