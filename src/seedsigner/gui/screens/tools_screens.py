@@ -35,7 +35,9 @@ class ToolsImageEntropyLivePreviewScreen(BaseScreen):
 
 
     def tap(self, x, y):
-        # As the prompt at the bottom reads: back on the left, capture on the right
+        # As the prompt at the bottom reads, and only on it: back on the left, capture on the right
+        if y < self.canvas_height - GUIConstants.BUTTON_HEIGHT - GUIConstants.EDGE_PADDING:
+            return None
         return HardwareButtonsConstants.KEY_LEFT if x < self.canvas_width // 3 else HardwareButtonsConstants.KEY_PRESS
 
 
@@ -257,7 +259,9 @@ class ToolsImageEntropyFinalImageScreen(BaseScreen):
     final_image: Image.Image = None
 
     def tap(self, x, y):
-        # As the prompt reads: reshoot on the left, accept on the right
+        # As the prompt at the bottom reads, and only on it: reshoot on the left, accept on the right
+        if y < self.canvas_height - GUIConstants.BUTTON_HEIGHT - GUIConstants.EDGE_PADDING:
+            return None
         return HardwareButtonsConstants.KEY_LEFT if x < self.canvas_width // 2 else HardwareButtonsConstants.KEY_RIGHT
 
 

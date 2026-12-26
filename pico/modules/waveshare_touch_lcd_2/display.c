@@ -16,6 +16,10 @@
 #define TAPS 4
 #define PAD_Y 240
 #define PAD_H 80
+#define BORDER 6 /* a touch that starts this near the screen's edge with the pad could be meant for either */
+#define EDGE 3   /* one that starts this near a side is a hand holding the board */
+#define BOTTOM 8 /* the panel's last rows report x squeezed toward 0, so the pad's keys stop above them */
+#define LOG 16
 
 /* The pad's keys, named as SeedSigner's serial keys are (RPi/GPIO.py) */
 static const struct { char name; uint8_t x, y, w, h; } pad[] = {
@@ -65,7 +69,7 @@ static void draw_pad(void) {
     for (int y = 0; y < PAD_H; y++) {
         for (int x = 0; x < 240; x++) {
             int i = pad_key(x, y), kx = x - pad[i].x, ky = y - pad[i].y, w = pad[i].w, h = pad[i].h;
-            bool edge = kx < 2 || kx >= w - 2 || ky < 2 || ky >= h - 2;
+            bool edge = kx < 2 || kx >= w - 2 || ky < 2 || ky >= h - 2 || y >= PAD_H - BOTTOM;
             uint16_t p = edge ? 0 : sign(pad[i].name, kx - w / 2, ky - h / 2) ? 0xfca0 : 0x2965;
             line[2 * x] = (uint8_t)(p >> 8), line[2 * x + 1] = (uint8_t)p;
         }
@@ -77,19 +81,36 @@ static void draw_pad(void) {
 static bool finger(int *x, int *y) {
     uint8_t reg = 0x02, r[5];
     if (i2c_write_timeout_us(i2c0, TOUCH_ADDR, &reg, 1, true, TOUCH_TIMEOUT_US) != 1 ||
-        i2c_read_timeout_us(i2c0, TOUCH_ADDR, r, sizeof r, false, TOUCH_TIMEOUT_US) != sizeof r || !r[0])
-        return false;
+        i2c_read_timeout_us(i2c0, TOUCH_ADDR, r, sizeof r, false, TOUCH_TIMEOUT_US) != sizeof r || r[0] != 1)
+        return false; /* it tracks one finger: any other count is a read from the wrong register */
     *x = (r[1] & 15) << 8 | r[2], *y = (r[3] & 15) << 8 | r[4];
     return *x < 240 && *y < PAD_Y + PAD_H;
 }
 
-/* The touch now, or the last one, and the taps not yet taken: a tap is a touch that began and ended above the pad */
+/* The touch now, or the last one, and the taps not yet taken: a tap is a touch that began and ended above the pad.
+ * A touch on the pad keeps the key it began on, so a finger that rolls does not press the next key */
 static volatile struct {
-    bool down, on_pad, dropped;
-    int x, y;
-    uint32_t seen_ms, first, count;
+    bool down, on_pad, dropped, ignored;
+    char key;
+    int x, y, x0, y0;
+    uint32_t seen_ms, start_ms, first, count;
     int16_t taps[TAPS][2];
 } touch;
+
+/* The last touches, for _touch.log(): start time, where they began and ended, how long, and what they were */
+static volatile struct {
+    uint32_t ms;
+    int16_t x0, y0, x1, y1;
+    uint16_t dur;
+    char what; /* t: tap, a pad key's name, i: ignored, d: dropped, -: neither */
+} log_[LOG];
+static volatile uint32_t log_n;
+
+static void log_touch(uint32_t now, char what) {
+    volatile typeof(log_[0]) *e = &log_[log_n++ % LOG];
+    e->ms = touch.start_ms, e->x0 = (int16_t)touch.x0, e->y0 = (int16_t)touch.y0;
+    e->x1 = (int16_t)touch.x, e->y1 = (int16_t)touch.y, e->dur = (uint16_t)(now - touch.start_ms), e->what = what;
+}
 
 /* On a timer, so that a tap during a slow redraw is not missed; nothing else uses i2c0 once it runs */
 static bool touch_poll(repeating_timer_t *t) {
@@ -97,14 +118,22 @@ static bool touch_poll(repeating_timer_t *t) {
     uint32_t now = to_ms_since_boot(get_absolute_time());
     int x, y;
     if (finger(&x, &y)) {
-        if (!touch.down) touch.down = true, touch.dropped = false, touch.on_pad = y >= PAD_Y;
+        if (!touch.down) {
+            touch.down = true, touch.dropped = false, touch.x0 = x, touch.y0 = y, touch.start_ms = now;
+            touch.ignored = x < EDGE || x >= 240 - EDGE || (y >= PAD_Y - BORDER && y < PAD_Y + BORDER) ||
+                            y >= PAD_Y + PAD_H - BOTTOM;
+            touch.on_pad = !touch.ignored && y >= PAD_Y;
+            touch.key = touch.on_pad ? pad[pad_key(x, y - PAD_Y)].name : 0;
+        }
         touch.x = x, touch.y = y, touch.seen_ms = now;
     } else if (touch.down && now - touch.seen_ms >= TOUCH_LIFT_MS) {
         touch.down = false;
-        if (!touch.on_pad && !touch.dropped && touch.y < PAD_Y && touch.count < TAPS) {
+        bool tap = !touch.ignored && !touch.on_pad && !touch.dropped && touch.y < PAD_Y;
+        if (tap && touch.count < TAPS) {
             volatile int16_t *p = touch.taps[(touch.first + touch.count++) % TAPS];
             p[0] = (int16_t)touch.x, p[1] = (int16_t)touch.y;
         }
+        log_touch(now, touch.ignored ? 'i' : touch.on_pad ? touch.key : touch.dropped ? 'd' : tap ? 't' : '-');
     }
     return true;
 }
@@ -169,15 +198,14 @@ static MP_DEFINE_CONST_FUN_OBJ_0(touch_down_obj, touch_down);
 
 /* hover(): where the finger is, if lifting it there would be a tap, or None */
 static mp_obj_t touch_hover(void) {
-    bool any = touch.down && !touch.on_pad && !touch.dropped && touch.y < PAD_Y;
+    bool any = touch.down && !touch.ignored && !touch.on_pad && !touch.dropped && touch.y < PAD_Y;
     return any ? point(touch.x, touch.y) : mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_0(touch_hover_obj, touch_hover);
 
 /* key(): the pad's key under the finger as its character's code, or 0 */
 static mp_obj_t touch_key(void) {
-    int y = touch.y - PAD_Y;
-    return MP_OBJ_NEW_SMALL_INT(touch.down && touch.on_pad && y >= 0 ? pad[pad_key(touch.x, y)].name : 0);
+    return MP_OBJ_NEW_SMALL_INT(touch.down && touch.on_pad ? touch.key : 0);
 }
 static MP_DEFINE_CONST_FUN_OBJ_0(touch_key_obj, touch_key);
 
@@ -201,6 +229,22 @@ static mp_obj_t touch_drop(void) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_0(touch_drop_obj, touch_drop);
 
+/* log(): the last touches, oldest first, as (ms, x0, y0, x1, y1, duration_ms, what) */
+static mp_obj_t touch_log(void) {
+    uint32_t n = log_n, first = n > LOG ? n - LOG : 0;
+    mp_obj_t list = mp_obj_new_list(0, NULL);
+    for (uint32_t i = first; i < n; i++) {
+        volatile typeof(log_[0]) *e = &log_[i % LOG];
+        char w = e->what;
+        mp_obj_t t[7] = {mp_obj_new_int_from_uint(e->ms), MP_OBJ_NEW_SMALL_INT(e->x0), MP_OBJ_NEW_SMALL_INT(e->y0),
+                         MP_OBJ_NEW_SMALL_INT(e->x1), MP_OBJ_NEW_SMALL_INT(e->y1), MP_OBJ_NEW_SMALL_INT(e->dur),
+                         mp_obj_new_str(&w, 1)};
+        mp_obj_list_append(list, mp_obj_new_tuple(7, t));
+    }
+    return list;
+}
+static MP_DEFINE_CONST_FUN_OBJ_0(touch_log_obj, touch_log);
+
 static const mp_rom_map_elem_t globals[] = {
     { MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR__touch) },
     { MP_ROM_QSTR(MP_QSTR_down), MP_ROM_PTR(&touch_down_obj) },
@@ -208,6 +252,7 @@ static const mp_rom_map_elem_t globals[] = {
     { MP_ROM_QSTR(MP_QSTR_key), MP_ROM_PTR(&touch_key_obj) },
     { MP_ROM_QSTR(MP_QSTR_tap), MP_ROM_PTR(&touch_tap_obj) },
     { MP_ROM_QSTR(MP_QSTR_drop), MP_ROM_PTR(&touch_drop_obj) },
+    { MP_ROM_QSTR(MP_QSTR_log), MP_ROM_PTR(&touch_log_obj) },
 };
 static MP_DEFINE_CONST_DICT(globals_dict, globals);
 

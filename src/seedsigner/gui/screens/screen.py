@@ -108,7 +108,7 @@ class BaseScreen(BaseComponent):
             Touch screens only: selects what is at (x, y) and returns the key that then
             acts on it, or None. Called from hw_inputs while _run() waits for input.
         """
-        return HardwareButtonsConstants.KEY_PRESS
+        return None
 
 
     def hover(self, at):
