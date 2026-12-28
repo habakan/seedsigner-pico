@@ -110,8 +110,9 @@ release's for `firmware-touch-lcd-2.uf2`. If it isn't, please
 
 ## Known limits
 
-- **Touch.** SeedSigner's screens were drawn for buttons; taps work on them. On the board this was tested on, pressing the edge of the glass sometimes registers a
-  tap somewhere else on the screen. A case that covers the glass's edge avoids it.
+- **Touch.** SeedSigner's screens were drawn for buttons; taps work on them. On the board this was tested on, a finger on the edge of the glass sometimes registers a
+  tap somewhere else on the screen; a fingernail or a pen there does not. Hold the board by its back or sides. A case whose
+  rim keeps fingers off the glass's edge makes it rarer.
 - **The screen's bottom rows** take no key: the panel reports their touches in the wrong place.
 - **Large transactions.** A 25 KB PSBT (ten inputs, 200 outputs) has signed; scanning one that large takes a
   while, and the camera has to be held steady.
