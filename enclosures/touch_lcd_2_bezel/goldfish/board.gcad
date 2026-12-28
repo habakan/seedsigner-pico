@@ -1,0 +1,54 @@
+let gw=37.1 gh=58.7 gr=2.6 glass=1.1 dep=7.2 pcb=1.6 so=glass+8.9 bx=14.5 by=21.1 hx=15.24 oy=0 pin=8.64 usbo=1.3 keyx=9.45 fw=23.5 fd=1 fb=4
+plane XY offset=-glass
+rect gw gh r=gr
+cover: extrude glass
+fillet 0.6 cover.end&cover.side
+plane XY offset=-(dep-pcb)
+rect 35 48.2 at=0,oy r=1
+lcd: extrude dep-pcb-glass
+plane XY offset=-dep
+rect 35 48.2 at=0,oy r=1
+pcbb: extrude pcb
+plane XY offset=-fb
+rect fw fd at=0,oy-24.1-fd/2
+flex: extrude fb-glass
+plane XY offset=-so
+circle 3.36 at=bx,by+oy
+circle 3.36 at=-bx,by+oy
+circle 3.36 at=bx,-by+oy
+circle 3.36 at=-bx,-by+oy
+rect 2.54 35 at=hx,oy
+rect 2.54 35 at=-hx,oy
+rect 11.9 5 at=-0.25,6.3+oy
+parts: extrude so-dep
+plane XZ offset=-(oy-24.1-usbo)
+slot 8.94 3.26 at=0,-(dep+1.63)
+usb: extrude -7.35
+plane XY offset=-(dep+2.8)
+rect 8.1 4.4 at=-8.05,-1.1+oy
+bat: extrude 2.8
+plane XY offset=-(dep+2)
+rect 15.1 3.7 at=0.85,-10.05+oy
+fpc: extrude 2
+plane XY offset=-(dep+pin)
+rect 0.64 35 at=hx,oy
+rect 0.64 35 at=-hx,oy
+pins: extrude pin-(so-dep)
+plane XY offset=-(dep-pcb)
+bores: hole 2 bx,by+oy -bx,by+oy bx,-by+oy -bx,-by+oy depth=so-dep+pcb
+plane XY offset=-(dep+2)
+rect 3 3 at=keyx,-24.3+1.5
+rect 3 3 at=-keyx,-24.3+1.5
+buttons: extrude 2
+color #2a5db0
+body cam
+let fd5640=0
+let camx=0 camy=4.8+oy lensz=-15.92 camb=6.96 baseh=2.3 hold=3.6 holdd=6
+if fd5640 let lensz=-15.05 camb=8.5 baseh=3.84 hold=1.19 holdd=6
+plane XY offset=lensz+hold
+rect camb camb at=camx,camy
+cbody: extrude baseh
+plane XY offset=lensz+hold
+circle holdd at=camx,camy
+barrel: extrude -hold
+color #444444

@@ -1,0 +1,6 @@
+part case goldfish/case.gcad
+let fd5640=0
+part board goldfish/board.gcad fd5640=fd5640
+part bezel bezel.gcad
+explode bezel 0,0,20
+interference none

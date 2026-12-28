@@ -19,6 +19,8 @@ it. Try it on signet or testnet first, and use it with small amounts only.
 [Goldfish](https://github.com/getAlby/goldfish), another signer for the same board, keeps a
 [list of resellers by region](https://github.com/getAlby/goldfish/blob/main/hardware/README.md#where-to-buy) and a
 [printed case](https://github.com/getAlby/goldfish/tree/main/case) for it.
+This repository adds a [bezel](../enclosures/touch_lcd_2_bezel) to go over that case and keep fingers off the glass's edge;
+it has not been printed yet.
 
 If the camera is not attached yet, plug its ribbon in while the board is unplugged.
 
