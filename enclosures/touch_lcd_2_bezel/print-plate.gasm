@@ -1,0 +1,5 @@
+part case goldfish/case.gcad
+part bezel bezel.gcad
+move case 0,0,18
+rotate bezel 180 axis=x
+move bezel 45,0,1.8

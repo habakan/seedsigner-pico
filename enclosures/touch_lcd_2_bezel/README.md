@@ -16,6 +16,7 @@ board; print that case too.
 - `Bezel.stl`: the frame, for printing
 - `bezel.gcad`: its model, in [gcad](https://github.com/v0l/gcad) 0.9.0
 - `bezel-fit.gasm`: Goldfish's case, the board and the frame, with an interference check
+- `print-plate.gasm`: the case and the frame laid out for one print, the frame face down; `gcad export print-plate.gasm plate.3mf`
 - `goldfish/`: `case.gcad` and `board.gcad` from Goldfish at commit 1f3aa8b0, unchanged, under its MIT licence
 
 ```bash
