@@ -19,11 +19,14 @@
 #define BORDER 6 /* a touch that starts this near the screen's edge with the pad could be meant for either */
 #define EDGE 3   /* one that starts this near a side is a hand holding the board */
 #define BOTTOM 8 /* the panel's last rows report x squeezed toward 0, so the pad's keys stop above them */
+#define BAND_X 116 /* the panel reports ghost touches on its centre column, x 120 to 133 */
+#define BAND_W 21
 #define LOG 16
 
 /* The pad's keys, named as SeedSigner's serial keys are (RPi/GPIO.py) */
 static const struct { char name; uint8_t x, y, w, h; } pad[] = {
-    {'l', 0, 0, 44, 80}, {'u', 44, 0, 64, 40}, {'d', 44, 40, 64, 40}, {'r', 108, 0, 44, 80}, {'p', 152, 0, 88, 80}};
+    {'l', 0, 0, 36, 80}, {'u', 36, 0, 44, 40}, {'d', 36, 40, 44, 40}, {'r', 80, 0, 36, 80},
+    {'-', BAND_X, 0, BAND_W, 80}, {'p', BAND_X + BAND_W, 0, 240 - BAND_X - BAND_W, 80}};
 
 /* The key at (x, y) of the pad: they cover all of it */
 static int pad_key(int x, int y) {
@@ -69,7 +72,7 @@ static void draw_pad(void) {
     for (int y = 0; y < PAD_H; y++) {
         for (int x = 0; x < 240; x++) {
             int i = pad_key(x, y), kx = x - pad[i].x, ky = y - pad[i].y, w = pad[i].w, h = pad[i].h;
-            bool edge = kx < 2 || kx >= w - 2 || ky < 2 || ky >= h - 2 || y >= PAD_H - BOTTOM;
+            bool edge = kx < 2 || kx >= w - 2 || ky < 2 || ky >= h - 2 || y >= PAD_H - BOTTOM || pad[i].name == '-';
             uint16_t p = edge ? 0 : sign(pad[i].name, kx - w / 2, ky - h / 2) ? 0xfca0 : 0x2965;
             line[2 * x] = (uint8_t)(p >> 8), line[2 * x + 1] = (uint8_t)p;
         }
@@ -90,7 +93,7 @@ static bool finger(int *x, int *y) {
 /* The touch now, or the last one, and the taps not yet taken: a tap is a touch that began and ended above the pad.
  * A touch on the pad keeps the key it began on, so a finger that rolls does not press the next key */
 static volatile struct {
-    bool down, on_pad, dropped, ignored;
+    bool down, on_pad, dropped, ignored, band;
     char key;
     int x, y, x0, y0;
     uint32_t seen_ms, start_ms, first, count;
@@ -102,7 +105,7 @@ static volatile struct {
     uint32_t ms;
     int16_t x0, y0, x1, y1;
     uint16_t dur;
-    char what; /* t: tap, a pad key's name, i: ignored, d: dropped, -: neither */
+    char what; /* t: tap, a pad key's name, b: on the centre column, i: ignored, d: dropped, -: neither */
 } log_[LOG];
 static volatile uint32_t log_n;
 
@@ -120,7 +123,8 @@ static bool touch_poll(repeating_timer_t *t) {
     if (finger(&x, &y)) {
         if (!touch.down) {
             touch.down = true, touch.dropped = false, touch.x0 = x, touch.y0 = y, touch.start_ms = now;
-            touch.ignored = x < EDGE || x >= 240 - EDGE || (y >= PAD_Y - BORDER && y < PAD_Y + BORDER) ||
+            touch.band = x >= BAND_X && x < BAND_X + BAND_W;
+            touch.ignored = touch.band || x < EDGE || x >= 240 - EDGE || (y >= PAD_Y - BORDER && y < PAD_Y + BORDER) ||
                             y >= PAD_Y + PAD_H - BOTTOM;
             touch.on_pad = !touch.ignored && y >= PAD_Y;
             touch.key = touch.on_pad ? pad[pad_key(x, y - PAD_Y)].name : 0;
@@ -133,7 +137,7 @@ static bool touch_poll(repeating_timer_t *t) {
             volatile int16_t *p = touch.taps[(touch.first + touch.count++) % TAPS];
             p[0] = (int16_t)touch.x, p[1] = (int16_t)touch.y;
         }
-        log_touch(now, touch.ignored ? 'i' : touch.on_pad ? touch.key : touch.dropped ? 'd' : tap ? 't' : '-');
+        log_touch(now, touch.band ? 'b' : touch.ignored ? 'i' : touch.on_pad ? touch.key : touch.dropped ? 'd' : tap ? 't' : '-');
     }
     return true;
 }
