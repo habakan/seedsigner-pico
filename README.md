@@ -11,6 +11,13 @@ SeedSigner's own Python, running on an RP2350 with 520 KB of RAM instead of a Ra
 screens and flows, with the camera, a 240x240 screen, a joystick and three keys. Each signed PSBT is the
 same bytes upstream SeedSigner produces.
 
+On Waveshare's RP2350-Touch-LCD-2-C, signing a signet spend from Sparrow ([fd1204e8…](https://mempool.space/signet/tx/fd1204e83e73c6147a6c08c07de7d41e3e4cf1eb86b4b818057cc0e2543e9aea)).
+The device's network setting was left on mainnet, so it shows `bc1` addresses; the coins are signet:
+
+https://github.com/user-attachments/assets/bc6c29a0-afe2-47a3-8649-3f3acfe8a7ca
+
+On a Pico 2 with a separate screen and camera, wired on a breadboard:
+
 https://github.com/user-attachments/assets/372af8fe-e810-4cb7-9dda-7da3a6c179f7
 
 - [docs/pico-install.md](docs/pico-install.md): install it on Waveshare's RP2350-Touch-LCD-2-C, a touch screen
