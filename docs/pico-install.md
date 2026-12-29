@@ -5,6 +5,11 @@ soldering, wiring or case to run. You copy one file onto it; nothing has to be b
 
 <p align="center"><img src="img/pico-touch-board.jpg" width="280" alt="SeedSigner's main menu on the board's screen, with the touch joystick below it"></p>
 
+The board signing a signet spend from Sparrow. Its network setting was left on mainnet, so it shows `bc1`
+addresses; the coins are signet:
+
+https://github.com/user-attachments/assets/bc6c29a0-afe2-47a3-8649-3f3acfe8a7ca
+
 **Experimental.** This is an unofficial port, not made or endorsed by the SeedSigner project, and nobody has audited
 it. Try it on signet or testnet first, and use it with small amounts only.
 
