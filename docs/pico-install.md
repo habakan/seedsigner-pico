@@ -110,9 +110,13 @@ release's for `firmware-touch-lcd-2.uf2`. If it isn't, please
 
 ## Known limits
 
-- **Touch.** SeedSigner's screens were drawn for buttons; taps work on them. On the board this was tested on, a finger on the edge of the glass sometimes registers a
-  tap somewhere else on the screen; a fingernail or a pen there rarely does. Hold the board by its back or sides. A case whose
-  rim keeps fingers off the glass's edge makes it rarer.
+- **Touch.** SeedSigner's screens were drawn for buttons; taps work on them.
+- **Ghost touches.** The touch panel can report taps down the middle of the screen (x around 120 to 133 of 240)
+  with nothing touching it, and they can press whatever is there. They come and go, and a finger on the edge of
+  the glass can set them off too. The board this was tested on does it, in a case or out of it, and
+  others report the same on [another RP2350-Touch-LCD-2](https://github.com/getAlby/goldfish/issues/162) and on
+  [two ESP32-S3 boards with the same panel](https://github.com/seanuleh/esp32-s3-touch-lcd-2-ghost-touch).
+  There is no fix in this firmware yet.
 - **The screen's bottom rows** take no key: the panel reports their touches in the wrong place.
 - **Large transactions.** A 25 KB PSBT (ten inputs, 200 outputs) has signed; scanning one that large takes a
   while, and the camera has to be held steady.
