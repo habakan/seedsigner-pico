@@ -8,7 +8,7 @@ soldering, wiring or case to run. You copy one file onto it; nothing has to be b
 The board signing a signet spend from Sparrow. Its network setting was left on mainnet, so it shows `bc1`
 addresses; the coins are signet:
 
-https://github.com/user-attachments/assets/bc6c29a0-afe2-47a3-8649-3f3acfe8a7ca
+https://github.com/user-attachments/assets/0a3b8252-e9cb-4773-a586-2bb576ef7272
 
 **Experimental.** This is an unofficial port, not made or endorsed by the SeedSigner project, and nobody has audited
 it. Try it on signet or testnet first, and use it with small amounts only.

@@ -19,7 +19,7 @@ same bytes upstream SeedSigner produces.
 <tr>
 <td>
 
-https://github.com/user-attachments/assets/bc6c29a0-afe2-47a3-8649-3f3acfe8a7ca
+https://github.com/user-attachments/assets/0a3b8252-e9cb-4773-a586-2bb576ef7272
 
 </td>
 <td>
