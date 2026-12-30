@@ -121,6 +121,7 @@ release's for `firmware-touch-lcd-2.uf2`. If it isn't, please
   the glass can set them off too. The board this was tested on does it, in a case or out of it, and
   others report the same on [another RP2350-Touch-LCD-2](https://github.com/getAlby/goldfish/issues/162) and on
   [two ESP32-S3 boards with the same panel](https://github.com/seanuleh/esp32-s3-touch-lcd-2-ghost-touch).
+  The Goldfish board was replaced, and the new one works fine, so a board that does this may be defective.
   There is no fix in this firmware yet.
 - **The screen's bottom rows** take no key: the panel reports their touches in the wrong place.
 - **Large transactions.** A 25 KB PSBT (ten inputs, 200 outputs) has signed; scanning one that large takes a
